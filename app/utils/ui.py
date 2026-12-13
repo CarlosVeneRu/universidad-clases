@@ -15,7 +15,7 @@ def encabezado(titulo, subtitulo="", icono=""):
     sub_html = ""
     if subtitulo:
         sub_html = (
-            f"<div style='font-size:1.05rem; color:#777; margin-top:8px; font-weight:400;'>"
+            f"<div style='font-size:1.05rem; color:#858584; margin-top:8px; font-weight:400;'>"
             f"{subtitulo}</div>"
         )
     
@@ -24,14 +24,14 @@ def encabezado(titulo, subtitulo="", icono=""):
     st.markdown(
         f"""
         <div style="
-            background: linear-gradient(90deg, rgba(253,243,243,0) 0%, #FDF3F3 50%, rgba(253,243,243,0) 100%);
-            border-top: 3px solid #E30613;
-            border-bottom: 3px solid #E30613;
+            background: linear-gradient(90deg, rgba(244,244,244,0) 0%, #F4F4F4 50%, rgba(244,244,244,0) 100%);
+            border-top: 3px solid #D7282F;
+            border-bottom: 3px solid #D7282F;
             padding: 24px 16px;
             margin-bottom: 22px;
             text-align: center;
         ">
-            <div style="font-size:2.3rem; font-weight:800; color:#1F1F1F; line-height:1.15;">
+            <div style="font-size:2.3rem; font-weight:800; color:#000000; line-height:1.15;">
                 {icono_html}{titulo}
             </div>
             {sub_html}
