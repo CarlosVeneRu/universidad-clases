@@ -617,14 +617,17 @@ with col_contenido:
                  "Si solo quieres sacar clases de la vista, usa el archivado.")
 
         rol = st.session_state.get("rol", "viewer")
-        if rol != "admin":
-            st.info("🔒 Solo el administrador puede usar esta sección.")
+        if rol not in ("admin", "moderador"):
+            st.info("🔒 Solo el administrador y el moderador pueden usar esta sección.")
         else:
             if "_bp_ok" in st.session_state:
                 st.success(st.session_state.pop("_bp_ok"))
 
-            modo = st.radio("¿Qué quieres borrar?", ["Una clase", "Un periodo", "Todos los registros"],
-                            horizontal=True, key="bp_modo")
+            # Moderador: solo una clase. Admin: también periodo completo y todo.
+            modos = ["Una clase", "Un periodo", "Todos los registros"] if rol == "admin" else ["Una clase"]
+            modo = st.radio("¿Qué quieres borrar?", modos, horizontal=True, key="bp_modo")
+            if rol != "admin":
+                st.caption("🔒 Borrar un periodo completo o todos los registros es solo para el administrador.")
 
             def _contar(tabla, periodo=None, crn=None):
                 q = client.table(tabla).select("crn", count="exact")
