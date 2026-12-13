@@ -73,6 +73,7 @@ OPCIONES = {
     "maestro": "👨‍🏫 Eliminar maestro",
     "materia": "📚 Eliminar materia",
     "masivo": "📦 Archivado masivo (por nivel/programa)",
+    "borrar_periodo": "🧨 Borrar todo un periodo",
 }
 
 col_menu, col_contenido = st.columns([1.2, 4])
@@ -604,3 +605,46 @@ with col_contenido:
             if st.button("Cerrar herramientas de archivado masivo"):
                 st.session_state["bulk_activo"] = False
                 st.rerun()
+
+    elif seccion == "borrar_periodo":
+        st.markdown("### 🧨 Borrar todas las clases de un periodo")
+        st.error("⚠️ Esto borra **permanentemente** todas las clases del periodo, con sus horarios. "
+                 "No se puede deshacer. Si solo quieres sacarlas de la vista, usa el archivado.")
+
+        rol = st.session_state.get("rol", "viewer")
+        if rol != "admin":
+            st.info("🔒 Solo el administrador puede borrar un periodo completo.")
+        else:
+            per_ids = [p["id"] for p in periodos]
+            per_sel = st.selectbox("Periodo a borrar", [None] + per_ids, key="bp_periodo",
+                                   format_func=lambda x: "— Elige un periodo —" if x is None
+                                   else periodo_label.get(x, str(x)))
+            if per_sel is not None:
+                n_act = (client.table("clases").select("crn", count="exact")
+                         .eq("periodo_id", per_sel).limit(1).execute().count) or 0
+                n_arch = (client.table("clases_archivadas").select("crn", count="exact")
+                          .eq("periodo_id", per_sel).limit(1).execute().count) or 0
+                c1, c2 = st.columns(2)
+                c1.metric("Clases activas", n_act)
+                c2.metric("Clases archivadas", n_arch)
+
+                incluir_arch = st.checkbox("Borrar también las clases archivadas de este periodo",
+                                           value=True, key="bp_incluir_arch")
+                total = n_act + (n_arch if incluir_arch else 0)
+                texto = st.text_input(f"Para confirmar, escribe **BORRAR** ({total} clase(s) del periodo {per_sel})",
+                                      key="bp_confirmar")
+                listo = texto.strip().upper() == "BORRAR" and total > 0
+                if st.button(f"🧨 Borrar {total} clase(s) del periodo {per_sel}", type="primary",
+                             disabled=not listo, key="btn_borrar_periodo"):
+                    try:
+                        client.table("clases").delete().eq("periodo_id", per_sel).execute()
+                        if incluir_arch:
+                            client.table("clases_archivadas").delete().eq("periodo_id", per_sel).execute()
+                        st.session_state.pop("bp_confirmar", None)
+                        st.cache_data.clear()
+                        st.session_state["_bp_ok"] = f"🗑️ Se borraron {total} clase(s) del periodo {per_sel} (por {usuario})."
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"❌ No se pudo borrar el periodo: {e}")
+            if "_bp_ok" in st.session_state:
+                st.success(st.session_state.pop("_bp_ok"))
