@@ -21,7 +21,7 @@ client = get_client()
 @st.cache_data(ttl=300)
 def cargar_salones():
     return (client.table("salones")
-            .select("codigo, descripcion, capacidad, tipo_uso_descripcion")
+            .select("codigo, descripcion, capacidad, tipo_uso_codigo, tipo_uso_descripcion")
             .order("codigo").execute().data) or []
 
 
@@ -30,14 +30,14 @@ codigos = set(s["codigo"] for s in salones)
 tipos_uso = sorted(set(s["tipo_uso_descripcion"] for s in salones if s.get("tipo_uso_descripcion")))
 
 if "_escenario_creado" in st.session_state:
-    st.success(f"✅ Escenario {st.session_state.pop('_escenario_creado')} creado. "
+    st.success(f"✅ Escenario {st.session_state.pop('_escenario_creado')} guardado. "
                "Ya puedes asignarlo en **Agregar Clase** o **Editar Clases**.")
 
 st.subheader("1️⃣ Datos del escenario")
-creado = formulario_salon_nuevo(client, codigos, tipos_uso, key_prefix="esc_nuevo")
+creado = formulario_salon_nuevo(client, {s["codigo"]: s for s in salones}, key_prefix="esc_nuevo")
 if creado:
     st.session_state["_escenario_creado"] = creado
-    for k in ["esc_nuevo_codigo", "esc_nuevo_desc", "esc_nuevo_tipo_otro"]:
+    for k in ["esc_nuevo_codigo", "esc_nuevo_desc", "esc_nuevo_cap", "esc_nuevo_tipo"]:
         st.session_state.pop(k, None)
     st.rerun()
 

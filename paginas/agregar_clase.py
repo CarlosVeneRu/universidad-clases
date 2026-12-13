@@ -206,7 +206,7 @@ usuario_actual = st.session_state.get("usuario", "editor_web")
 @st.cache_data(ttl=300)
 def cargar_catalogos():
     maestros = client.table("maestros").select("clave, nombre_completo").order("nombre_completo").execute().data
-    salones = client.table("salones").select("codigo, tipo_uso_codigo, tipo_uso_descripcion").order("codigo").execute().data
+    salones = client.table("salones").select("codigo, descripcion, capacidad, tipo_uso_codigo, tipo_uso_descripcion").order("codigo").execute().data
     materias = client.table("materias").select("id, descripcion, semanas_curso").execute().data
     periodos = (client.table("periodos_con_estado")
                 .select("id, descripcion, estado")
@@ -231,6 +231,32 @@ carrera_label = {c["id"]: f"{c['nombre_banner']} · {c['nivel_id']}" for c in ca
 for pend, target in [("_nueva_materia", "ag_materia"), ("_nuevo_maestro", "ag_maestro")]:
     if pend in st.session_state:
         st.session_state[target] = st.session_state.pop(pend)
+        if target == "ag_materia":
+            st.session_state["_carreras_sugeridas"] = []
+
+def carreras_de_materia(materia_id):
+    """Carreras en las que ya se imparte la materia, de más a menos clases (activas y archivadas)."""
+    from collections import Counter
+    if not materia_id:
+        return []
+    cuenta = Counter()
+    for tabla in ("clases", "clases_archivadas"):
+        try:
+            filas = (client.table(tabla).select("carrera_id").eq("materia_id", materia_id)
+                     .execute().data) or []
+        except Exception:
+            filas = []
+        cuenta.update(f["carrera_id"] for f in filas if f.get("carrera_id"))
+    return [c for c, _ in cuenta.most_common() if c in carrera_label]
+
+
+def _al_elegir_materia():
+    """Al elegir materia, pone sola la carrera que le corresponde (la más común de esa clave)."""
+    sugeridas = carreras_de_materia(st.session_state.get("ag_materia"))
+    st.session_state["_carreras_sugeridas"] = sugeridas
+    if sugeridas:
+        st.session_state["ag_carrera"] = sugeridas[0]
+
 
 # 1. Datos principales
 st.subheader("1️⃣ Datos de la clase")
@@ -241,7 +267,7 @@ with col1:
     periodo_sel = st.selectbox("Periodo *", [p["id"] for p in periodos],
                                format_func=lambda x: periodo_label.get(x, str(x)), key="ag_periodo")
 with col2:
-    materia_sel = st.selectbox("Materia *", materia_ids, key="ag_materia",
+    materia_sel = st.selectbox("Materia *", materia_ids, key="ag_materia", on_change=_al_elegir_materia,
                                format_func=lambda i: "— Elige materia —" if i is None else f"{i} · {materias_dict.get(i, '')}")
     with st.expander("➕ Materia nueva (si no está en la lista)"):
         st.caption("💡 La clave se genera automáticamente. Solo escribe el nombre.")
@@ -290,6 +316,13 @@ col4, col5, col6 = st.columns(3)
 with col4:
     carrera_sel = st.selectbox("Carrera", carrera_ids, key="ag_carrera",
                                format_func=lambda i: "— Sin carrera (multi) —" if i is None else carrera_label.get(i, str(i)))
+    _sug = st.session_state.get("_carreras_sugeridas")
+    if materia_sel and _sug is not None:
+        if not _sug:
+            st.caption("ℹ️ Esta materia no tiene clases previas con carrera; elígela a mano.")
+        elif len(_sug) > 1:
+            st.caption("ℹ️ Se eligió la carrera más común para esta materia. También se imparte en: "
+                       + ", ".join(carrera_label[c] for c in _sug[1:4]) + ("…" if len(_sug) > 4 else ""))
 with col5:
     grupo = st.text_input("Grupo (opcional, si lo dejas vacío se genera solo)", key="ag_grupo")
 with col6:
@@ -309,15 +342,14 @@ st.subheader("2️⃣ Horarios")
 st.caption("💡 Para borrar un renglón: márcalo con la casilla de la izquierda y presiona el 🗑️ que aparece arriba a la derecha. "
            "Para elegir día/hora/salón: **doble click** sobre la celda.")
 
-with st.expander("➕ Escenario (salón) nuevo, si no está en la lista de salones"):
+with st.expander("➕ Escenario (salón): consultar, dar de alta o corregir datos"):
     st.caption("💡 Da de alta el salón aquí y luego elígelo en la columna **Salón** de la tabla de abajo.")
-    tipos_uso = sorted(set(s.get("tipo_uso_descripcion") for s in salones if s.get("tipo_uso_descripcion")))
-    creado = formulario_salon_nuevo(client, set(salon_codigos), tipos_uso, key_prefix="ag_salon_nuevo")
+    creado = formulario_salon_nuevo(client, {s["codigo"]: s for s in salones}, key_prefix="ag_salon_nuevo")
     if creado:
         st.session_state["_salon_creado"] = creado
         st.rerun()
 if "_salon_creado" in st.session_state:
-    st.success(f"✅ Escenario {st.session_state.pop('_salon_creado')} creado. Ya aparece en la columna Salón.")
+    st.success(f"✅ Escenario {st.session_state.pop('_salon_creado')} guardado. Ya aparece en la columna Salón.")
 
 # Iniciar el df con dtypes explícitos para que Streamlit respete los SelectboxColumn
 # (con dtype 'object' por default, la columna "Día" cae a texto libre y pierde el dropdown).
