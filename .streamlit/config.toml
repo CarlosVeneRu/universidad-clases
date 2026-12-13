@@ -1,10 +1,14 @@
 [theme]
-# Paleta UVM Querétaro: blanco + rojo
-primaryColor = "#E30613"
+# Identidad visual UVM (Brandbook): rojo #D7282F, negro, gris #858584, tipografía Poppins
+base = "light"
+primaryColor = "#D7282F"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#FDF3F3"
-textColor = "#1F1F1F"
-font = "sans serif"
+secondaryBackgroundColor = "#F4F4F4"
+textColor = "#000000"
+linkColor = "#D7282F"
+borderColor = "#D9D9D8"
+font = "Poppins:https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
+headingFont = "Poppins:https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
 
 [server]
 runOnSave = true
