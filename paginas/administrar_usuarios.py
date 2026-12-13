@@ -179,6 +179,10 @@ with col_contenido:
                                                   format_func=lambda r: ROL_LABELS[r], key=f"edit_rol_{u['id']}")
                 with col_b:
                     st.text_input("Usuario (no editable)", value=u["usuario"], disabled=True, key=f"edit_usuario_ro_{u['id']}")
+                    st.text_input("Contraseña actual (no editable)", value="••••••••", disabled=True,
+                                  key=f"edit_pw_ro_{u['id']}",
+                                  help="Se guarda cifrada (bcrypt), así que nadie puede verla, ni el administrador. "
+                                       "Para cambiarla usa la opción 🔑 Cambiar contraseña del menú.")
                     if es_yo:
                         st.checkbox("Activo", value=u["activo"], disabled=True, key=f"edit_act_ro_{u['id']}")
                         nuevo_activo = u["activo"]
