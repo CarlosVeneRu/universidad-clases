@@ -78,7 +78,7 @@ OPCIONES = {
     "maestro": "👨‍🏫 Eliminar maestro",
     "materia": "📚 Eliminar materia",
     "masivo": "📦 Archivado masivo (por nivel/programa)",
-    "borrar_periodo": "🧨 Borrar todo un periodo",
+    "borrar_periodo": "🧨 Borrar registros (clase, periodo o todo)",
 }
 
 col_menu, col_contenido = st.columns([1.2, 4])
@@ -612,44 +612,112 @@ with col_contenido:
                 st.rerun()
 
     elif seccion == "borrar_periodo":
-        st.markdown("### 🧨 Borrar todas las clases de un periodo")
-        st.error("⚠️ Esto borra **permanentemente** todas las clases del periodo, con sus horarios. "
-                 "No se puede deshacer. Si solo quieres sacarlas de la vista, usa el archivado.")
+        st.markdown("### 🧨 Borrar registros")
+        st.error("⚠️ Todo lo que se borra aquí es **permanente**, con sus horarios. No se puede deshacer. "
+                 "Si solo quieres sacar clases de la vista, usa el archivado.")
 
         rol = st.session_state.get("rol", "viewer")
         if rol != "admin":
-            st.info("🔒 Solo el administrador puede borrar un periodo completo.")
+            st.info("🔒 Solo el administrador puede usar esta sección.")
         else:
-            per_ids = [p["id"] for p in periodos]
-            per_sel = st.selectbox("Periodo a borrar", [None] + per_ids, key="bp_periodo",
-                                   format_func=lambda x: "— Elige un periodo —" if x is None
-                                   else periodo_label.get(x, str(x)))
-            if per_sel is not None:
-                n_act = (client.table("clases").select("crn", count="exact")
-                         .eq("periodo_id", per_sel).limit(1).execute().count) or 0
-                n_arch = (client.table("clases_archivadas").select("crn", count="exact")
-                          .eq("periodo_id", per_sel).limit(1).execute().count) or 0
-                c1, c2 = st.columns(2)
-                c1.metric("Clases activas", n_act)
-                c2.metric("Clases archivadas", n_arch)
-
-                incluir_arch = st.checkbox("Borrar también las clases archivadas de este periodo",
-                                           value=True, key="bp_incluir_arch")
-                total = n_act + (n_arch if incluir_arch else 0)
-                texto = st.text_input(f"Para confirmar, escribe **BORRAR** ({total} clase(s) del periodo {per_sel})",
-                                      key="bp_confirmar")
-                listo = texto.strip().upper() == "BORRAR" and total > 0
-                if st.button(f"🧨 Borrar {total} clase(s) del periodo {per_sel}", type="primary",
-                             disabled=not listo, key="btn_borrar_periodo"):
-                    try:
-                        client.table("clases").delete().eq("periodo_id", per_sel).execute()
-                        if incluir_arch:
-                            client.table("clases_archivadas").delete().eq("periodo_id", per_sel).execute()
-                        st.session_state.pop("bp_confirmar", None)
-                        st.cache_data.clear()
-                        st.session_state["_bp_ok"] = f"🗑️ Se borraron {total} clase(s) del periodo {per_sel} (por {usuario})."
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"❌ No se pudo borrar el periodo: {e}")
             if "_bp_ok" in st.session_state:
                 st.success(st.session_state.pop("_bp_ok"))
+
+            modo = st.radio("¿Qué quieres borrar?", ["Una clase", "Un periodo", "Todos los registros"],
+                            horizontal=True, key="bp_modo")
+
+            def _contar(tabla, periodo=None, crn=None):
+                q = client.table(tabla).select("crn", count="exact")
+                if periodo is not None:
+                    q = q.eq("periodo_id", periodo)
+                if crn is not None:
+                    q = q.eq("crn", crn)
+                return (q.limit(1).execute().count) or 0
+
+            def _confirmacion(palabra, total, etiqueta, key):
+                texto = st.text_input(f"Para confirmar, escribe **{palabra}**", key=f"{key}_conf")
+                listo = texto.strip().upper() == palabra and total > 0
+                return st.button(etiqueta, type="primary", disabled=not listo, key=f"{key}_btn")
+
+            def _hecho(msg, key):
+                st.session_state.pop(f"{key}_conf", None)
+                st.cache_data.clear()
+                st.session_state["_bp_ok"] = msg
+                st.rerun()
+
+            per_ids = [p["id"] for p in periodos]
+
+            # ---------------- Una clase ----------------
+            if modo == "Una clase":
+                c1, c2 = st.columns(2)
+                with c1:
+                    crn_b = st.number_input("CRN", min_value=1, step=1, value=None, key="bc_crn")
+                with c2:
+                    per_b = st.selectbox("Periodo", [None] + per_ids, key="bc_periodo",
+                                         format_func=lambda x: "— Elige un periodo —" if x is None
+                                         else periodo_label.get(x, str(x)))
+                if crn_b and per_b is not None:
+                    act = (client.table("clases").select("crn, grupo, materia_id, maestro_clave")
+                           .eq("crn", int(crn_b)).eq("periodo_id", per_b).execute().data) or []
+                    arch = (client.table("clases_archivadas").select("crn, grupo, materia_id, maestro_clave")
+                            .eq("crn", int(crn_b)).eq("periodo_id", per_b).execute().data) or []
+                    encontrada = (act or arch)
+                    if not encontrada:
+                        st.warning(f"No existe la clase CRN {int(crn_b)} en el periodo {per_b}.")
+                    else:
+                        c = encontrada[0]
+                        st.markdown(f"**CRN {c['crn']}** · {materias_dict.get(c.get('materia_id'), c.get('materia_id') or '—')} "
+                                    f"· grupo {c.get('grupo') or '—'} · {maestros_dict.get(c.get('maestro_clave'), 'sin maestro')} "
+                                    f"· {'activa' if act else 'archivada'}")
+                        if _confirmacion("BORRAR", 1, f"🗑️ Borrar la clase {c['crn']}", "bc"):
+                            try:
+                                tabla = "clases" if act else "clases_archivadas"
+                                client.table(tabla).delete().eq("crn", int(crn_b)).eq("periodo_id", per_b).execute()
+                                _hecho(f"🗑️ Se borró la clase CRN {int(crn_b)} del periodo {per_b} (por {usuario}).", "bc")
+                            except Exception as e:
+                                st.error(f"❌ No se pudo borrar la clase: {e}")
+
+            # ---------------- Un periodo ----------------
+            elif modo == "Un periodo":
+                per_sel = st.selectbox("Periodo a borrar", [None] + per_ids, key="bp_periodo",
+                                       format_func=lambda x: "— Elige un periodo —" if x is None
+                                       else periodo_label.get(x, str(x)))
+                if per_sel is not None:
+                    n_act, n_arch = _contar("clases", per_sel), _contar("clases_archivadas", per_sel)
+                    m1, m2 = st.columns(2)
+                    m1.metric("Clases activas", n_act)
+                    m2.metric("Clases archivadas", n_arch)
+                    incluir_arch = st.checkbox("Borrar también las clases archivadas de este periodo",
+                                               value=True, key="bp_incluir_arch")
+                    total = n_act + (n_arch if incluir_arch else 0)
+                    if _confirmacion("BORRAR", total, f"🧨 Borrar {total} clase(s) del periodo {per_sel}", "bp"):
+                        try:
+                            client.table("clases").delete().eq("periodo_id", per_sel).execute()
+                            if incluir_arch:
+                                client.table("clases_archivadas").delete().eq("periodo_id", per_sel).execute()
+                            _hecho(f"🗑️ Se borraron {total} clase(s) del periodo {per_sel} (por {usuario}).", "bp")
+                        except Exception as e:
+                            st.error(f"❌ No se pudo borrar el periodo: {e}")
+
+            # ---------------- Todos los registros ----------------
+            else:
+                st.warning("Esto borra **todas las clases de todos los periodos** (activas y archivadas) con sus "
+                           "horarios. Maestros, materias, salones y usuarios **no** se borran. "
+                           "Descarga antes un respaldo en **Exportar Datos**.")
+                n_act, n_arch = _contar("clases"), _contar("clases_archivadas")
+                m1, m2 = st.columns(2)
+                m1.metric("Clases activas", n_act)
+                m2.metric("Clases archivadas", n_arch)
+                total = n_act + n_arch
+                if _confirmacion("BORRAR TODO", total, f"🧨 Borrar las {total} clases del sistema", "bt"):
+                    try:
+                        # PostgREST exige un filtro en DELETE: se borra periodo por periodo
+                        for pid in per_ids:
+                            client.table("clases").delete().eq("periodo_id", pid).execute()
+                            client.table("clases_archivadas").delete().eq("periodo_id", pid).execute()
+                        # Por si quedó alguna con periodo que ya no aparece en la lista
+                        client.table("clases").delete().gte("crn", 0).execute()
+                        client.table("clases_archivadas").delete().gte("crn", 0).execute()
+                        _hecho(f"🗑️ Se borraron todas las clases del sistema ({total}) (por {usuario}).", "bt")
+                    except Exception as e:
+                        st.error(f"❌ No se pudo borrar todo: {e}")
