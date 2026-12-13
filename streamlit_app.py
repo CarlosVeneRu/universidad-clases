@@ -150,6 +150,7 @@ exportar = st.Page("paginas/exportar.py", title="Exportar Datos", icon="📤")
 subir = st.Page("paginas/subir_excel.py", title="Subir Excel", icon="📥")
 editar = st.Page("paginas/editar_clases.py", title="Editar Clases", icon="✏️")
 agregar = st.Page("paginas/agregar_clase.py", title="Agregar Clase", icon="➕")
+agregar_esc = st.Page("paginas/agregar_escenario.py", title="Agregar Escenario", icon="🏫")
 gestionar = st.Page("paginas/archivar_eliminar.py", title="Archivar / Eliminar", icon="🗑️")
 admin_cuentas = st.Page("paginas/administrar_usuarios.py", title="Administrar cuentas", icon="👤")
 
@@ -171,7 +172,7 @@ else:
 
     # Solo admin y moderador pueden modificar datos
     if rol in ("admin", "moderador"):
-        administracion = [editar, agregar, gestionar]
+        administracion = [editar, agregar, agregar_esc, gestionar]
         if rol == "admin":
             administracion.append(subir)  # Subir Excel: solo admin
             administracion.append(admin_cuentas)  # Administrar cuentas: solo admin
