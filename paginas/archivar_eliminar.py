@@ -43,6 +43,11 @@ def nivel_de_clave(clave):
 
 encabezado("Archivar / Eliminar", "Archiva (recuperable) o elimina (permanente)", "🗑️")
 
+# Solo administrador y moderador pueden usar esta página (además del filtro del menú)
+if st.session_state.get("rol") not in ("admin", "moderador"):
+    st.error("🔒 Solo el administrador y el moderador pueden usar esta página.")
+    st.stop()
+
 client = get_client()
 usuario = st.session_state.get("usuario", "editor_web")
 

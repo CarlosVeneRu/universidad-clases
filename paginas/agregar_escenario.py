@@ -15,6 +15,11 @@ from app.utils.escenarios import formulario_salon_nuevo
 
 encabezado("Agregar escenario", "Da de alta un salón para poder programar clases en él", "🏫")
 
+# Solo administrador y moderador pueden usar esta página (además del filtro del menú)
+if st.session_state.get("rol") not in ("admin", "moderador"):
+    st.error("🔒 Solo el administrador y el moderador pueden usar esta página.")
+    st.stop()
+
 client = get_client()
 
 
