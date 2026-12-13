@@ -16,6 +16,7 @@ import streamlit as st
 
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_tipo_salon
 from app.utils.horarios import construir_horario_cuadricula
 from app.utils.escenarios import formulario_salon_nuevo
 
@@ -205,7 +206,7 @@ usuario_actual = st.session_state.get("usuario", "editor_web")
 @st.cache_data(ttl=300)
 def cargar_catalogos():
     maestros = client.table("maestros").select("clave, nombre_completo").order("nombre_completo").execute().data
-    salones = client.table("salones").select("codigo, tipo_uso_descripcion").order("codigo").execute().data
+    salones = client.table("salones").select("codigo, tipo_uso_codigo, tipo_uso_descripcion").order("codigo").execute().data
     materias = client.table("materias").select("id, descripcion, semanas_curso").execute().data
     periodos = (client.table("periodos_con_estado")
                 .select("id, descripcion, estado")
@@ -384,6 +385,14 @@ if preview:
 
 # 3. Crear
 st.divider()
+# Tipo de escenario permitido por materia (catálogo SZATUSO)
+_requisitos = cargar_requisitos(client) or {}
+_codigos_por_salon = {s["codigo"]: codigos_de_salon(s.get("tipo_uso_codigo")) for s in salones}
+permitir_otro_tipo = False
+if st.session_state.get("rol") == "admin":
+    permitir_otro_tipo = st.checkbox("Permitir un salón de tipo no autorizado para esta materia (excepción)",
+                                     key="ag_excepcion_tipo")
+
 if st.button("➕ Crear clase", type="primary"):
     problemas = []  # (qué está mal, cómo arreglarlo)
 
@@ -443,6 +452,16 @@ if st.button("➕ Crear clase", type="primary"):
         for que, como in problemas:
             st.markdown(f"- **{que}** → {como}")
         st.stop()
+
+    # Revisar que el salón sea de un tipo permitido para la materia
+    malos_tipo = problemas_tipo_salon(filas, materia_sel, _requisitos, _codigos_por_salon)
+    if malos_tipo and not permitir_otro_tipo:
+        st.error("🧪 No se guardó: hay salones que no son del tipo permitido para esta materia:")
+        for que, como in malos_tipo:
+            st.markdown(f"- **{que}** → {como}")
+        st.stop()
+    elif malos_tipo:
+        st.warning("Se guardará como excepción: " + "; ".join(q for q, _ in malos_tipo))
 
     # Revisar que el salón no esté ya ocupado a esa hora (choque real)
     choques = []
