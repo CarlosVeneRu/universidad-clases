@@ -239,10 +239,29 @@ def codigos_de_salon(tipo_uso_codigo):
             for t in str(tipo_uso_codigo or "").split(",") if t.strip()}
 
 
+CATALOGO_CSV = __import__("pathlib").Path(__file__).resolve().parent / "tipos_uso_por_materia.csv"
+
+
+@st.cache_data
+def cargar_catalogo_archivo():
+    """Catálogo SZATUSO incluido en el código (app/utils/tipos_uso_por_materia.csv). {materia_id: set(códigos)}."""
+    import csv
+    out = {}
+    try:
+        with open(CATALOGO_CSV, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                cods = codigos_de_salon(row.get("tipos_uso_permitidos"))
+                if row.get("materia_id") and cods:
+                    out[row["materia_id"].strip().upper()] = cods
+    except FileNotFoundError:
+        pass
+    return out
+
+
 @st.cache_data(ttl=120)
-def cargar_requisitos(_client):
+def cargar_requisitos_base(_client):
+    """{materia_id: set(códigos)} guardados en la base. None si la columna aún no existe."""
     client = _client
-    """{materia_id: set(códigos permitidos)}. None si la columna aún no existe en la base."""
     try:
         out, inicio, tam = {}, 0, 1000
         while True:
@@ -259,6 +278,20 @@ def cargar_requisitos(_client):
         return out
     except Exception:
         return None
+
+
+def cargar_requisitos(client):
+    """Reglas vigentes: las del catálogo SZATUSO incluido en el código, y encima las que se
+    hayan guardado en la base (si la columna existe), que tienen prioridad."""
+    reglas = dict(cargar_catalogo_archivo())
+    base = cargar_requisitos_base(client)
+    if base:
+        reglas.update(base)
+    return reglas
+
+
+def base_tiene_columna(client):
+    return cargar_requisitos_base(client) is not None
 
 
 def regla_aplicable(permitidos, codigos_campus):
