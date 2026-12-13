@@ -512,7 +512,7 @@ else:
         z=matriz,
         x=DIAS_LABEL,
         y=[f"{h:02d}:00" for h in bloques],
-        colorscale='YlOrRd',
+        colorscale=[[0, '#FFFFFF'], [0.5, '#EB9397'], [1, '#D7282F']],
         text=matriz,
         texttemplate="%{text}",
         textfont={"size": 11},
@@ -560,7 +560,7 @@ else:
         salon_uso, x='horas', y='salon_codigo', orientation='h',
         labels={'horas': 'Horas/semana', 'salon_codigo': 'Salón'},
         title=f"Salones con mayor uso ({titulo_filtro} · {etiqueta_modo})",
-        text='horas', color='horas', color_continuous_scale='Blues'
+        text='horas', color='horas', color_continuous_scale=['#F3C9CB', '#D7282F']
     )
     fig_salones.update_traces(textposition='outside')
     fig_salones.update_layout(height=500, showlegend=False, coloraxis_showscale=False)
@@ -591,7 +591,7 @@ else:
         maestro_carga, x='horas', y='nombre_corto', orientation='h',
         labels={'horas': 'Horas/semana', 'nombre_corto': 'Maestro'},
         title=f"Maestros con más horas ({titulo_filtro} · {etiqueta_modo})",
-        text='horas', color='horas', color_continuous_scale='Greens'
+        text='horas', color='horas', color_continuous_scale=['#D9D9D8', '#858584', '#000000']
     )
     fig_maestros.update_traces(textposition='outside')
     fig_maestros.update_layout(height=500, coloraxis_showscale=False)
