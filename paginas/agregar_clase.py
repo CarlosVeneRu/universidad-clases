@@ -17,6 +17,7 @@ import streamlit as st
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
 from app.utils.horarios import construir_horario_cuadricula
+from app.utils.escenarios import formulario_salon_nuevo
 
 DIAS = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"]
 
@@ -204,7 +205,7 @@ usuario_actual = st.session_state.get("usuario", "editor_web")
 @st.cache_data(ttl=300)
 def cargar_catalogos():
     maestros = client.table("maestros").select("clave, nombre_completo").order("nombre_completo").execute().data
-    salones = client.table("salones").select("codigo").order("codigo").execute().data
+    salones = client.table("salones").select("codigo, tipo_uso_descripcion").order("codigo").execute().data
     materias = client.table("materias").select("id, descripcion, semanas_curso").execute().data
     periodos = (client.table("periodos_con_estado")
                 .select("id, descripcion, estado")
@@ -306,6 +307,16 @@ with col_ff:
 st.subheader("2️⃣ Horarios")
 st.caption("💡 Para borrar un renglón: márcalo con la casilla de la izquierda y presiona el 🗑️ que aparece arriba a la derecha. "
            "Para elegir día/hora/salón: **doble click** sobre la celda.")
+
+with st.expander("➕ Escenario (salón) nuevo, si no está en la lista de salones"):
+    st.caption("💡 Da de alta el salón aquí y luego elígelo en la columna **Salón** de la tabla de abajo.")
+    tipos_uso = sorted(set(s.get("tipo_uso_descripcion") for s in salones if s.get("tipo_uso_descripcion")))
+    creado = formulario_salon_nuevo(client, set(salon_codigos), tipos_uso, key_prefix="ag_salon_nuevo")
+    if creado:
+        st.session_state["_salon_creado"] = creado
+        st.rerun()
+if "_salon_creado" in st.session_state:
+    st.success(f"✅ Escenario {st.session_state.pop('_salon_creado')} creado. Ya aparece en la columna Salón.")
 
 # Iniciar el df con dtypes explícitos para que Streamlit respete los SelectboxColumn
 # (con dtype 'object' por default, la columna "Día" cae a texto libre y pierde el dropdown).
