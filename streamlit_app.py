@@ -84,7 +84,7 @@ def pantalla_login():
         )
         st.markdown(
             "<h2 style='text-align:center; margin-bottom:0'>Sistema de Gestión de Clases</h2>"
-            "<p style='text-align:center; color:#777; margin-top:4px'>"
+            "<p style='text-align:center; color:#858584; margin-top:4px'>"
             "Universidad del Valle de México · Campus Querétaro</p>",
             unsafe_allow_html=True,
         )
@@ -146,6 +146,7 @@ salones = st.Page("paginas/salones.py", title="Salones", icon="🚪")
 materias = st.Page("paginas/materias.py", title="Materias", icon="📚")
 choques = st.Page("paginas/choques.py", title="Choques", icon="🚨")
 reportes = st.Page("paginas/reportes.py", title="Reportes", icon="📊")
+ocupacion = st.Page("paginas/ocupacion_escenarios.py", title="Ocupación de escenarios", icon="🏫")
 exportar = st.Page("paginas/exportar.py", title="Exportar Datos", icon="📤")
 subir = st.Page("paginas/subir_excel.py", title="Subir Excel", icon="📥")
 editar = st.Page("paginas/editar_clases.py", title="Editar Clases", icon="✏️")
@@ -166,7 +167,7 @@ else:
     # Estas secciones las ven TODOS los roles
     menu = {
         "Principal": [inicio, buscar, maestros, salones],
-        "Reportes": [reportes, exportar],
+        "Reportes": [reportes, ocupacion, exportar],
         "Alertas": [choques],
     }
 
