@@ -19,7 +19,7 @@ from app.utils.ui import encabezado
 from app.utils.ocupacion import (
     DIAS_SEMANA, DIAS_CORTOS, TURNOS, UMBRAL_SATURADO, UMBRAL_SUBUTILIZADO, SQL_REQUISITO,
     cargar_horarios_en_fecha, calcular_ocupacion, edificio_de, intervalo,
-    cargar_requisitos, salon_cumple, regla_aplicable, codigos_de_salon, leer_szatuso, nombre_tipo,
+    cargar_requisitos, base_tiene_columna, salon_cumple, regla_aplicable, codigos_de_salon, leer_szatuso, nombre_tipo,
 )
 
 ROJO, GRIS, NEGRO = "#D7282F", "#858584", "#000000"
@@ -180,12 +180,13 @@ with tab_vista:
 # =============================================================================
 with tab_req:
     requisitos = cargar_requisitos(client)
-    if requisitos is None:
-        st.warning("Esta función necesita un campo nuevo en la base de datos que todavía no existe.")
-        st.markdown("Quien administre Supabase debe abrir **SQL Editor** y ejecutar una sola vez:")
+    puede_editar = base_tiene_columna(client)
+    if not puede_editar:
+        st.info("Se está usando el catálogo SZATUSO (oct 2025) incluido en el sistema. Para poder ajustar "
+                "materias o cargar un SZATUSO nuevo desde aquí, quien administre Supabase debe ejecutar "
+                "una sola vez en **SQL Editor**:")
         st.code(SQL_REQUISITO, language="sql")
-        st.caption("Después de eso, recarga esta página.")
-    else:
+    if True:
         st.caption("Cada materia tiene los tipos de escenario donde se puede impartir (catálogo SZATUSO de Banner). "
                    "Agregar Clase y Editar Clases avisan y no dejan guardar si eliges un salón de otro tipo. "
                    "Se unen los tipos de todos los componentes (teoría, laboratorio, taller), porque el horario "
@@ -205,7 +206,7 @@ with tab_req:
         mat_nombre = {m["id"]: m["descripcion"] for m in cargar_materias()}
         opciones_tipo = sorted(codigos_campus | {c for v in requisitos.values() for c in v})
 
-        if rol == "admin":
+        if rol == "admin" and puede_editar:
             with st.expander("📥 Cargar tipos desde el archivo SZATUSO (Excel de Banner)"):
                 arch = st.file_uploader("Archivo SZATUSO (.xlsx)", type=["xlsx"], key="req_szatuso")
                 if arch is not None:
@@ -235,7 +236,7 @@ with tab_req:
                                 st.error(f"{len(errores)} no se pudieron guardar: " + "; ".join(errores[:5]))
                             st.success(f"✅ Se actualizaron {len(cambian) - len(errores)} materias.")
 
-        if rol in ("admin", "moderador"):
+        if rol in ("admin", "moderador") and puede_editar:
             st.markdown("#### Ajustar una materia")
             r1, r2 = st.columns([2, 3])
             with r1:
@@ -279,7 +280,7 @@ with tab_req:
         busca = st.text_input("Buscar materia", key="req_busca").strip().upper()
         tabla = [{"Materia": mat_nombre.get(i, i), "Clave": i, "Tipos permitidos": ", ".join(sorted(t)),
                   "Se aplica en el campus": "Sí" if regla_aplicable(t, codigos_campus) else "No (ningún salón de esos tipos)"}
-                 for i, t in requisitos.items()]
+                 for i, t in requisitos.items() if not mat_nombre or i in mat_nombre]
         if busca:
             tabla = [r for r in tabla if busca in str(r["Materia"]).upper() or busca in r["Clave"]]
         st.caption(f"{len(tabla)} materia(s)")
