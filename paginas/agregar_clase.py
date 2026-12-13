@@ -16,6 +16,7 @@ import streamlit as st
 
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.bitacora import registrar
 from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_tipo_salon
 from app.utils.horarios import construir_horario_cuadricula
 from app.utils.escenarios import formulario_salon_nuevo
@@ -543,6 +544,8 @@ if st.button("➕ Crear clase", type="primary"):
         }).execute()
         if filas:
             client.table("horarios").insert(filas).execute()
+        registrar(client, "AGREGAR", "CLASE", f"{materias_dict.get(materia_sel, materia_sel)} · grupo {grupo}",
+                  crn=crn, periodo_id=periodo_sel)
         st.success(f"✅ Clase {int(crn)} creada (status: {status}). Ya aparece en todo el sistema.")
     except Exception as e:
         st.error(f"❌ No se pudo crear: {e}")

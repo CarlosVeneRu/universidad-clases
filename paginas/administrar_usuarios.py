@@ -11,6 +11,7 @@ import streamlit as st
 import pandas as pd
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.bitacora import registrar
 
 
 # =========================================================================
@@ -138,6 +139,7 @@ with col_contenido:
                         "p_password": nuevo_password,
                         "p_rol": nuevo_rol,
                     }).execute().data
+                    registrar(client, "AGREGAR", "USUARIO", f"{nuevo_usuario.lower().strip()} ({nuevo_rol})")
                     st.success(f"✅ Usuario creado con ID {nid}: **{nuevo_usuario.lower().strip()}** ({ROL_LABELS[nuevo_rol]})")
                 except Exception as e:
                     st.error(f"❌ No se pudo crear: {str(e)[:200]}")
@@ -200,6 +202,8 @@ with col_contenido:
                         "p_activo": nuevo_activo,
                         "p_usuario_actual": USUARIO_ACTUAL,
                     }).execute()
+                    registrar(client, "MODIFICAR", "USUARIO",
+                              f"{u['usuario']}: nombre={nuevo_nombre}, rol={nuevo_rol}, activo={nuevo_activo}")
                     st.success(f"✅ Usuario **{u['usuario']}** actualizado.")
                     st.rerun()
                 except Exception as e:
@@ -242,6 +246,7 @@ with col_contenido:
                             "p_id": u["id"],
                             "p_nueva_password": nueva_pw,
                         }).execute()
+                        registrar(client, "MODIFICAR", "USUARIO", f"{u['usuario']}: cambio de contraseña")
                         st.success(f"✅ Contraseña de **{u['usuario']}** actualizada.")
                     except Exception as e:
                         st.error(f"❌ No se pudo cambiar: {str(e)[:200]}")
@@ -282,6 +287,7 @@ with col_contenido:
                         "p_id": u["id"],
                         "p_usuario_actual": USUARIO_ACTUAL,
                     }).execute()
+                    registrar(client, "ELIMINAR", "USUARIO", u["usuario"])
                     st.success(f"✅ Usuario **{u['usuario']}** eliminado.")
                     st.rerun()
                 except Exception as e:

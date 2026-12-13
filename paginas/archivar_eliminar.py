@@ -10,6 +10,7 @@ from datetime import date
 import streamlit as st
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.bitacora import registrar
 
 NIVELES_LEGIBLES = {
     "LX": "Licenciatura Ejecutiva", "NC": "Ciencias de la Salud",
@@ -270,6 +271,7 @@ with col_contenido:
                         try:
                             client.rpc("archivar_clase",
                                        {"p_crn": crn, "p_periodo": per, "p_usuario": usuario}).execute()
+                            registrar(client, "ARCHIVAR", "CLASE", crn=crn, periodo_id=per)
                             n_ok += 1
                         except Exception as e:
                             errs.append(f"CRN {crn}: {str(e)[:80]}")
@@ -293,6 +295,7 @@ with col_contenido:
                     for crn, per in seleccion:
                         try:
                             client.table("clases").delete().eq("crn", crn).eq("periodo_id", per).execute()
+                            registrar(client, "ELIMINAR", "CLASE", "activa", crn=crn, periodo_id=per)
                             n_ok += 1
                         except Exception as e:
                             errs.append(f"CRN {crn}: {str(e)[:80]}")
@@ -322,6 +325,7 @@ with col_contenido:
                     for crn, per in seleccion:
                         try:
                             client.rpc("recuperar_clase", {"p_crn": crn, "p_periodo": per}).execute()
+                            registrar(client, "RECUPERAR", "CLASE", crn=crn, periodo_id=per)
                             n_ok += 1
                         except Exception as e:
                             errs.append(f"CRN {crn}: {str(e)[:80]}")
@@ -345,6 +349,7 @@ with col_contenido:
                     for crn, per in seleccion:
                         try:
                             client.table("clases_archivadas").delete().eq("crn", crn).eq("periodo_id", per).execute()
+                            registrar(client, "ELIMINAR", "CLASE", "archivada", crn=crn, periodo_id=per)
                             n_ok += 1
                         except Exception as e:
                             errs.append(f"CRN {crn}: {str(e)[:80]}")
@@ -368,6 +373,7 @@ with col_contenido:
                     # Marcar sus clases como sin docente
                     client.table("clases").update({"maestro_clave": None, "sin_docente": True}).eq("maestro_clave", clave).execute()
                     client.table("maestros").delete().eq("clave", clave).execute()
+                    registrar(client, "ELIMINAR", "MAESTRO", f"clave {clave}")
                     st.success(f"✅ Maestro {clave} eliminado.")
                     st.cache_data.clear()
                     st.rerun()
@@ -389,6 +395,7 @@ with col_contenido:
                 if st.button(f"🗑️ Eliminar materia {mat_id}", type="primary", key="btn_del_materia"):
                     try:
                         client.table("materias").delete().eq("id", mat_id).execute()
+                        registrar(client, "ELIMINAR", "MATERIA", mat_id)
                         st.success(f"✅ Materia {mat_id} eliminada.")
                         st.cache_data.clear()
                         st.rerun()
@@ -460,6 +467,7 @@ with col_contenido:
                             try:
                                 n = client.rpc("archivar_por_nivel",
                                                {"p_nivel": nivel_sel, "p_usuario": usuario}).execute().data
+                                registrar(client, "ARCHIVAR", "NIVEL", f"nivel {nivel_sel}: {n} clases")
                                 st.success(f"✅ Se archivaron {n} clases del nivel {nivel_sel}. "
                                            "Puedes recuperarlas en '♻️ Clases archivadas'.")
                                 st.cache_data.clear()
@@ -481,6 +489,7 @@ with col_contenido:
                             try:
                                 n = client.rpc("archivar_por_programa",
                                                {"p_carrera_id": prog["carrera_id"], "p_usuario": usuario}).execute().data
+                                registrar(client, "ARCHIVAR", "PROGRAMA", f"{prog['nombre']}: {n} clases")
                                 st.success(f"✅ Se archivaron {n} clases del programa {prog['nombre']}. "
                                            "Puedes recuperarlas en '♻️ Clases archivadas'.")
                                 st.cache_data.clear()
@@ -545,6 +554,7 @@ with col_contenido:
                                 try:
                                     n = client.rpc("eliminar_archivadas_por_nivel",
                                                    {"p_nivel": nivel_sel}).execute().data
+                                    registrar(client, "ELIMINAR", "NIVEL", f"archivadas nivel {nivel_sel}: {n} clases")
                                     st.success(f"✅ Se eliminaron {n} clases del archivo.")
                                     st.cache_data.clear()
                                     st.rerun()
@@ -559,6 +569,7 @@ with col_contenido:
                                 try:
                                     n = client.rpc("recuperar_por_nivel",
                                                    {"p_nivel": nivel_sel}).execute().data
+                                    registrar(client, "RECUPERAR", "NIVEL", f"nivel {nivel_sel}: {n} clases")
                                     st.success(f"✅ Se recuperaron {n} clases al sistema activo.")
                                     st.cache_data.clear()
                                     st.rerun()
@@ -586,6 +597,7 @@ with col_contenido:
                                 try:
                                     n = client.rpc("eliminar_archivadas_por_programa",
                                                    {"p_carrera_id": prog["carrera_id"]}).execute().data
+                                    registrar(client, "ELIMINAR", "PROGRAMA", f"archivadas {prog['nombre']}: {n} clases")
                                     st.success(f"✅ Se eliminaron {n} clases del archivo.")
                                     st.cache_data.clear()
                                     st.rerun()
@@ -600,6 +612,7 @@ with col_contenido:
                                 try:
                                     n = client.rpc("recuperar_por_programa",
                                                    {"p_carrera_id": prog["carrera_id"]}).execute().data
+                                    registrar(client, "RECUPERAR", "PROGRAMA", f"{prog['nombre']}: {n} clases")
                                     st.success(f"✅ Se recuperaron {n} clases al sistema activo.")
                                     st.cache_data.clear()
                                     st.rerun()
@@ -676,6 +689,8 @@ with col_contenido:
                             try:
                                 tabla = "clases" if act else "clases_archivadas"
                                 client.table(tabla).delete().eq("crn", int(crn_b)).eq("periodo_id", per_b).execute()
+                                registrar(client, "ELIMINAR", "CLASE", "activa" if act else "archivada",
+                                          crn=crn_b, periodo_id=per_b)
                                 _hecho(f"🗑️ Se borró la clase CRN {int(crn_b)} del periodo {per_b} (por {usuario}).", "bc")
                             except Exception as e:
                                 st.error(f"❌ No se pudo borrar la clase: {e}")
@@ -698,6 +713,8 @@ with col_contenido:
                             client.table("clases").delete().eq("periodo_id", per_sel).execute()
                             if incluir_arch:
                                 client.table("clases_archivadas").delete().eq("periodo_id", per_sel).execute()
+                            registrar(client, "ELIMINAR", "PERIODO", f"{total} clases"
+                                      + (" (incluye archivadas)" if incluir_arch else ""), periodo_id=per_sel)
                             _hecho(f"🗑️ Se borraron {total} clase(s) del periodo {per_sel} (por {usuario}).", "bp")
                         except Exception as e:
                             st.error(f"❌ No se pudo borrar el periodo: {e}")
@@ -721,6 +738,7 @@ with col_contenido:
                         # Por si quedó alguna con periodo que ya no aparece en la lista
                         client.table("clases").delete().gte("crn", 0).execute()
                         client.table("clases_archivadas").delete().gte("crn", 0).execute()
+                        registrar(client, "ELIMINAR", "TODO", f"{total} clases de todos los periodos")
                         _hecho(f"🗑️ Se borraron todas las clases del sistema ({total}) (por {usuario}).", "bt")
                     except Exception as e:
                         st.error(f"❌ No se pudo borrar todo: {e}")

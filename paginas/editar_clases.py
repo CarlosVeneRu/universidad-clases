@@ -14,6 +14,7 @@ import streamlit as st
 from app.utils.horarios import construir_horario_cuadricula
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.bitacora import registrar
 from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_tipo_salon
 
 DIAS = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"]
@@ -441,6 +442,7 @@ if st.button("💾 Guardar cambios", type="primary"):
         client.table("horarios").delete().eq("crn", crn).eq("periodo_id", periodo_sel).execute()
         if filas:
             client.table("horarios").insert(filas).execute()
+        registrar(client, "MODIFICAR", "CLASE", materia_nombre, crn=crn, periodo_id=periodo_sel)
 
         st.success("✅ Cambios guardados. Ya están reflejados en todo el sistema.")
         st.cache_data.clear()
