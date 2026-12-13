@@ -163,26 +163,27 @@ with col_contenido:
             if es_yo:
                 st.info("ℹ️ Este es **tu propio usuario**. No puedes cambiar tu rol ni desactivarte.")
 
-            with st.form("form_editar_usuario"):
+            # Las llaves llevan el id del usuario para que, al cambiar de usuario, se carguen sus datos
+            with st.form(f"form_editar_usuario_{u['id']}"):
                 col_a, col_b = st.columns(2)
                 with col_a:
-                    nuevo_nombre = st.text_input("Nombre completo", value=u["nombre"], key="edit_nom")
+                    nuevo_nombre = st.text_input("Nombre completo", value=u["nombre"], key=f"edit_nom_{u['id']}")
                     if es_yo:
                         st.selectbox("Rol", [u["rol"]],
                                      format_func=lambda r: ROL_LABELS.get(r, r),
-                                     disabled=True, key="edit_rol_ro")
+                                     disabled=True, key=f"edit_rol_ro_{u['id']}")
                         nuevo_rol = u["rol"]
                     else:
                         nuevo_rol = st.selectbox("Rol", ROLES,
                                                   index=ROLES.index(u["rol"]) if u["rol"] in ROLES else 0,
-                                                  format_func=lambda r: ROL_LABELS[r], key="edit_rol")
+                                                  format_func=lambda r: ROL_LABELS[r], key=f"edit_rol_{u['id']}")
                 with col_b:
-                    st.text_input("Usuario (no editable)", value=u["usuario"], disabled=True, key="edit_usuario_ro")
+                    st.text_input("Usuario (no editable)", value=u["usuario"], disabled=True, key=f"edit_usuario_ro_{u['id']}")
                     if es_yo:
-                        st.checkbox("Activo", value=u["activo"], disabled=True, key="edit_act_ro")
+                        st.checkbox("Activo", value=u["activo"], disabled=True, key=f"edit_act_ro_{u['id']}")
                         nuevo_activo = u["activo"]
                     else:
-                        nuevo_activo = st.checkbox("Activo", value=u["activo"], key="edit_act")
+                        nuevo_activo = st.checkbox("Activo", value=u["activo"], key=f"edit_act_{u['id']}")
 
                 guardar = st.form_submit_button("💾 Guardar cambios", type="primary", use_container_width=True)
 
