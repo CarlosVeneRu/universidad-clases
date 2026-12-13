@@ -122,6 +122,8 @@ def formulario_salon_nuevo(client, salones_existentes, key_prefix):
                 cambios.update({"tipo_uso_codigo": tipo_cod or None, "tipo_uso_descripcion": tipo or None})
             try:
                 client.table("salones").update(cambios).eq("codigo", codigo).execute()
+                from app.utils.bitacora import registrar
+                registrar(client, "MODIFICAR", "ESCENARIO", f"{codigo}: {cambios}")
             except Exception as e:
                 st.error(f"No se pudo guardar el escenario: {e}")
                 return None
@@ -134,6 +136,8 @@ def formulario_salon_nuevo(client, salones_existentes, key_prefix):
             return None
         try:
             crear_salon(client, codigo, descripcion, capacidad, tipo, tipo_cod)
+            from app.utils.bitacora import registrar
+            registrar(client, "AGREGAR", "ESCENARIO", f"{codigo} · {descripcion} · cap {capacidad} · {tipo_cod}")
         except Exception as e:
             st.error(f"No se pudo guardar el escenario: {e}")
             return None
