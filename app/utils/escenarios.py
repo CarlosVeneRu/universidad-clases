@@ -39,7 +39,7 @@ def campus_de_codigo(codigo):
         return CAMPUS_DEFAULT
 
 
-def crear_salon(client, codigo, descripcion, capacidad, tipo_uso):
+def crear_salon(client, codigo, descripcion, capacidad, tipo_uso, tipo_codigo=None):
     """Inserta el salón. Asegura antes que el campus exista (igual que el cargador de Excel)."""
     campus_id = campus_de_codigo(codigo)
     existe_campus = client.table("campus").select("id").eq("id", campus_id).execute().data
@@ -52,6 +52,7 @@ def crear_salon(client, codigo, descripcion, capacidad, tipo_uso):
         "codigo": codigo,
         "descripcion": descripcion or None,
         "capacidad": int(capacidad or 0),
+        "tipo_uso_codigo": tipo_codigo or None,
         "tipo_uso_descripcion": tipo_uso or None,
         "campus_id": campus_id,
     }).execute()
@@ -68,11 +69,12 @@ def formulario_salon_nuevo(client, codigos_existentes, tipos_uso, key_prefix):
     with c2:
         descripcion = st.text_input("Descripción", key=f"{key_prefix}_desc",
                                     placeholder="Ej. Aula edificio F planta baja").strip()
-        opciones_tipo = [""] + list(tipos_uso) + ["Otro (escribir)"]
-        tipo = st.selectbox("Tipo de uso", opciones_tipo, key=f"{key_prefix}_tipo",
-                            format_func=lambda t: "— Sin especificar —" if t == "" else t)
-        if tipo == "Otro (escribir)":
-            tipo = st.text_input("Escribe el tipo de uso", key=f"{key_prefix}_tipo_otro").strip().upper()
+        from app.utils.ocupacion import DESC_TIPOS, nombre_tipo
+        opciones_tipo = [""] + sorted(DESC_TIPOS)
+        tipo_cod = st.selectbox("Tipo de uso (catálogo Banner)", opciones_tipo, key=f"{key_prefix}_tipo",
+                                format_func=lambda t: "— Sin especificar —" if t == "" else nombre_tipo(t),
+                                help="Define qué materias se pueden programar aquí (p. ej. SA06 = salón pupitre).")
+        tipo = DESC_TIPOS.get(tipo_cod, "")
 
     if st.button("Agregar escenario", key=f"{key_prefix}_btn"):
         problemas = validar_salon(codigo, capacidad, codigos_existentes)
@@ -81,7 +83,7 @@ def formulario_salon_nuevo(client, codigos_existentes, tipos_uso, key_prefix):
                 st.error(p)
             return None
         try:
-            crear_salon(client, codigo, descripcion, capacidad, tipo)
+            crear_salon(client, codigo, descripcion, capacidad, tipo, tipo_cod)
         except Exception as e:
             st.error(f"No se pudo guardar el escenario: {e}")
             return None
