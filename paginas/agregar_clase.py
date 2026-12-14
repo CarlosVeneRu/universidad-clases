@@ -21,6 +21,10 @@ from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_t
 from app.utils.horarios import construir_horario_cuadricula
 from app.utils.escenarios import formulario_salon_nuevo
 
+# Tipo de alta de la clase. Solo "Nueva materia" exige CRN.
+TIPO_NUEVA_MATERIA = "Nueva materia"
+TIPOS_ALTA = [TIPO_NUEVA_MATERIA, "Reposición / adelanto (Desarrollo Académico)", "Cambio interno TyL"]
+
 DIAS = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"]
 
 # Opciones de horario: cada 30 minutos, de 07:00 a 22:00
@@ -318,7 +322,11 @@ with col1:
     periodo_label = {p["id"]: etiqueta_periodo(p["id"], p.get("descripcion")) for p in periodos}
     periodo_sel = st.selectbox("Periodo *", [p["id"] for p in periodos], on_change=_al_cambiar_crn,
                                format_func=lambda x: periodo_label.get(x, str(x)), key="ag_periodo")
-    crn = st.number_input("CRN (opcional, si lo dejas vacío se genera solo)", min_value=1, step=1, value=None,
+    tipo_alta = st.selectbox("Tipo de alta *", [None] + TIPOS_ALTA, key="ag_tipo_alta",
+                             format_func=lambda t: "— Elige el tipo de alta —" if t is None else t)
+    crn_obligatorio = tipo_alta == TIPO_NUEVA_MATERIA
+    crn = st.number_input("CRN *" if crn_obligatorio else "CRN (opcional, si lo dejas vacío se genera solo)",
+                          min_value=1, step=1, value=None,
                           placeholder="Ej. 25001", key="ag_crn", on_change=_al_cambiar_crn,
                           help="Si el CRN ya existe, se llenan solos la materia y el docente (puedes cambiarlos).")
     _info = st.session_state.get("_crn_info")
@@ -518,8 +526,13 @@ if st.session_state.get("rol") == "admin":
 if st.button("➕ Crear clase", type="primary"):
     problemas = []  # (qué está mal, cómo arreglarlo)
 
-    # Si no puso CRN, generarlo automáticamente
-    if not crn:
+    if tipo_alta is None:
+        problemas.append(("No elegiste el tipo de alta.",
+                          "Elige: " + ", ".join(TIPOS_ALTA) + "."))
+    if crn_obligatorio and not crn:
+        problemas.append(("Para una nueva materia el CRN es obligatorio.", "Escribe el CRN de Banner."))
+    # Si no puso CRN (y no es obligatorio), generarlo automáticamente
+    elif not crn:
         crn = generar_crn_unico(client, periodo_sel)
         if crn is None:
             problemas.append(("No se pudo generar un CRN automático.", "Escribe uno a mano."))
@@ -628,7 +641,8 @@ if st.button("➕ Crear clase", type="primary"):
         }).execute()
         if filas:
             client.table("horarios").insert(filas).execute()
-        registrar(client, "AGREGAR", "CLASE", f"{materias_dict.get(materia_sel, materia_sel)} · grupo {grupo}",
+        registrar(client, "AGREGAR", "CLASE",
+                  f"{tipo_alta} · {materias_dict.get(materia_sel, materia_sel)} · grupo {grupo}",
                   crn=crn, periodo_id=periodo_sel)
         st.success(f"✅ Clase {int(crn)} creada (status: {status}). Ya aparece en todo el sistema.")
     except Exception as e:
