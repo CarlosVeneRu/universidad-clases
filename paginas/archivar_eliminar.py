@@ -69,6 +69,60 @@ materias_dict = {m["id"]: m["descripcion"] for m in materias}
 maestros_dict = {m["clave"]: m["nombre_completo"] for m in maestros}
 periodo_label = {p["id"]: etiqueta_periodo(p["id"], p.get("descripcion")) for p in periodos}
 
+ROL_ACTUAL = st.session_state.get("rol", "viewer")
+
+
+@st.cache_data(ttl=300)
+def _roles_de_usuarios():
+    """usuario -> rol. None si no se pudo consultar."""
+    try:
+        return {u["usuario"]: u.get("rol") for u in (client.rpc("listar_usuarios", {}).execute().data or [])}
+    except Exception:
+        return None
+
+
+def _creado_por(tabla, crn, per):
+    try:
+        filas = (client.table(tabla).select("creado_por").eq("crn", int(crn)).eq("periodo_id", per)
+                 .limit(1).execute().data) or []
+    except Exception:
+        return None
+    return (filas[0].get("creado_por") or None) if filas else None
+
+
+def bloqueada_para_moderador(tabla, crn, per):
+    """Un moderador no puede eliminar una clase que creó OTRO moderador.
+    Devuelve el usuario que la creó si está bloqueada; None si se puede borrar."""
+    if ROL_ACTUAL != "moderador":
+        return None
+    creador = _creado_por(tabla, crn, per)
+    if not creador or creador == usuario:
+        return None
+    roles = _roles_de_usuarios()
+    if roles is None or roles.get(creador) == "moderador":
+        return creador
+    return None
+
+
+def separar_permitidas(tabla, seleccion):
+    """Separa la selección en (permitidas, bloqueadas[(crn, per, creador)]) según la regla del moderador."""
+    ok, bloq = [], []
+    for crn, per in seleccion:
+        creador = bloqueada_para_moderador(tabla, crn, per)
+        if creador:
+            bloq.append((crn, per, creador))
+        else:
+            ok.append((crn, per))
+    return ok, bloq
+
+
+def aviso_bloqueadas(bloq):
+    if bloq:
+        st.warning("🔒 No puedes eliminar clases creadas por otro moderador: "
+                   + ", ".join(f"CRN {c} ({u})" for c, _, u in bloq[:10])
+                   + ("…" if len(bloq) > 10 else "")
+                   + ". Pídeselo a quien la creó o al administrador.")
+
 
 # =======================================================================
 # MENU LATERAL (radio) — decide qué sección se muestra
@@ -289,10 +343,12 @@ with col_contenido:
                     f"✓ Confirmo que quiero **eliminar permanentemente** las {len(seleccion)} clase(s) marcada(s).",
                     key="conf_del"
                 )
-                if st.button(f"🗑️ Eliminar {len(seleccion)}", type="primary",
-                             disabled=not confirmo_del, key="btn_del"):
+                permitidas_del, bloq_del = separar_permitidas("clases", seleccion)
+                aviso_bloqueadas(bloq_del)
+                if st.button(f"🗑️ Eliminar {len(permitidas_del)}", type="primary",
+                             disabled=not confirmo_del or not permitidas_del, key="btn_del"):
                     n_ok, errs = 0, []
-                    for crn, per in seleccion:
+                    for crn, per in permitidas_del:
                         try:
                             client.table("clases").delete().eq("crn", crn).eq("periodo_id", per).execute()
                             registrar(client, "ELIMINAR", "CLASE", "activa", crn=crn, periodo_id=per)
@@ -343,10 +399,12 @@ with col_contenido:
                     f"✓ Confirmo que quiero **eliminar permanentemente del archivo** las {len(seleccion)} clase(s) marcada(s).",
                     key="conf_elim_arch"
                 )
-                if st.button(f"🗑️ Eliminar {len(seleccion)}", type="primary",
-                             disabled=not confirmo_elim_arch, key="btn_elim_arch"):
+                permitidas_arch, bloq_arch = separar_permitidas("clases_archivadas", seleccion)
+                aviso_bloqueadas(bloq_arch)
+                if st.button(f"🗑️ Eliminar {len(permitidas_arch)}", type="primary",
+                             disabled=not confirmo_elim_arch or not permitidas_arch, key="btn_elim_arch"):
                     n_ok, errs = 0, []
-                    for crn, per in seleccion:
+                    for crn, per in permitidas_arch:
                         try:
                             client.table("clases_archivadas").delete().eq("crn", crn).eq("periodo_id", per).execute()
                             registrar(client, "ELIMINAR", "CLASE", "archivada", crn=crn, periodo_id=per)
@@ -685,7 +743,12 @@ with col_contenido:
                         st.markdown(f"**CRN {c['crn']}** · {materias_dict.get(c.get('materia_id'), c.get('materia_id') or '—')} "
                                     f"· grupo {c.get('grupo') or '—'} · {maestros_dict.get(c.get('maestro_clave'), 'sin maestro')} "
                                     f"· {'activa' if act else 'archivada'}")
-                        if _confirmacion("BORRAR", 1, f"🗑️ Borrar la clase {c['crn']}", "bc"):
+                        creador_bloq = bloqueada_para_moderador("clases" if act else "clases_archivadas",
+                                                                crn_b, per_b)
+                        if creador_bloq:
+                            st.warning(f"🔒 Esta clase la creó otro moderador ({creador_bloq}). "
+                                       "Solo quien la creó o el administrador pueden borrarla.")
+                        elif _confirmacion("BORRAR", 1, f"🗑️ Borrar la clase {c['crn']}", "bc"):
                             try:
                                 tabla = "clases" if act else "clases_archivadas"
                                 client.table(tabla).delete().eq("crn", int(crn_b)).eq("periodo_id", per_b).execute()
@@ -721,24 +784,42 @@ with col_contenido:
 
             # ---------------- Todos los registros ----------------
             else:
-                st.warning("Esto borra **todas las clases de todos los periodos** (activas y archivadas) con sus "
-                           "horarios. Maestros, materias, salones y usuarios **no** se borran. "
-                           "Descarga antes un respaldo en **Exportar Datos**.")
+                st.warning("Esto borra **todo el registro**: todas las clases (activas y archivadas), sus "
+                           "**horarios**, los **escenarios** (salones) y los **docentes**. Materias, carreras y "
+                           "cuentas de usuario **no** se borran. Descarga antes un respaldo en **Exportar Datos**.")
+
+                def _contar_tabla(tabla, col):
+                    try:
+                        return (client.table(tabla).select(col, count="exact").limit(1).execute().count) or 0
+                    except Exception:
+                        return 0
+
                 n_act, n_arch = _contar("clases"), _contar("clases_archivadas")
-                m1, m2 = st.columns(2)
+                n_hor = _contar_tabla("horarios", "crn")
+                n_sal = _contar_tabla("salones", "codigo")
+                n_mae = _contar_tabla("maestros", "clave")
+                m1, m2, m3, m4, m5 = st.columns(5)
                 m1.metric("Clases activas", n_act)
                 m2.metric("Clases archivadas", n_arch)
-                total = n_act + n_arch
-                if _confirmacion("BORRAR TODO", total, f"🧨 Borrar las {total} clases del sistema", "bt"):
+                m3.metric("Horarios", n_hor)
+                m4.metric("Escenarios", n_sal)
+                m5.metric("Docentes", n_mae)
+                total = n_act + n_arch + n_hor + n_sal + n_mae
+                if _confirmacion("BORRAR TODO", total, "🧨 Borrar todo el registro", "bt"):
                     try:
-                        # PostgREST exige un filtro en DELETE: se borra periodo por periodo
+                        # PostgREST exige un filtro en DELETE. Orden: horarios y clases primero,
+                        # luego escenarios y docentes (las clases los referencian).
+                        client.table("horarios").delete().gte("crn", 0).execute()
                         for pid in per_ids:
                             client.table("clases").delete().eq("periodo_id", pid).execute()
                             client.table("clases_archivadas").delete().eq("periodo_id", pid).execute()
-                        # Por si quedó alguna con periodo que ya no aparece en la lista
                         client.table("clases").delete().gte("crn", 0).execute()
                         client.table("clases_archivadas").delete().gte("crn", 0).execute()
-                        registrar(client, "ELIMINAR", "TODO", f"{total} clases de todos los periodos")
-                        _hecho(f"🗑️ Se borraron todas las clases del sistema ({total}) (por {usuario}).", "bt")
+                        client.table("salones").delete().neq("codigo", "").execute()
+                        client.table("maestros").delete().not_.is_("clave", "null").execute()
+                        registrar(client, "ELIMINAR", "TODO",
+                                  f"{n_act + n_arch} clases, {n_hor} horarios, {n_sal} escenarios, {n_mae} docentes")
+                        _hecho(f"🗑️ Se borró todo el registro: {n_act + n_arch} clases, {n_hor} horarios, "
+                               f"{n_sal} escenarios y {n_mae} docentes (por {usuario}).", "bt")
                     except Exception as e:
                         st.error(f"❌ No se pudo borrar todo: {e}")

@@ -264,14 +264,80 @@ def _al_elegir_materia():
         st.session_state["ag_carrera"] = sugeridas[0]
 
 
+def buscar_clase_por_crn(crn_buscar, periodo_id):
+    """Busca un CRN para traer materia y docente. Primero en el periodo elegido
+    (activas y archivadas); si no está, en otros periodos (el más reciente)."""
+    if not crn_buscar:
+        return None, None
+    campos = "crn, periodo_id, materia_id, maestro_clave, carrera_id, grupo"
+    for tabla, origen in (("clases", "activa"), ("clases_archivadas", "archivada")):
+        try:
+            filas = (client.table(tabla).select(campos).eq("crn", int(crn_buscar))
+                     .eq("periodo_id", periodo_id).limit(1).execute().data) or []
+        except Exception:
+            filas = []
+        if filas:
+            return filas[0], f"mismo_periodo_{origen}"
+    for tabla in ("clases", "clases_archivadas"):
+        try:
+            filas = (client.table(tabla).select(campos).eq("crn", int(crn_buscar))
+                     .order("periodo_id", desc=True).limit(1).execute().data) or []
+        except Exception:
+            filas = []
+        if filas:
+            return filas[0], "otro_periodo"
+    return None, None
+
+
+def _al_cambiar_crn():
+    """Al escribir el CRN (o cambiar el periodo), trae sola la materia y el docente."""
+    crn_v = st.session_state.get("ag_crn")
+    st.session_state.pop("_crn_info", None)
+    if not crn_v:
+        return
+    fila, origen = buscar_clase_por_crn(crn_v, st.session_state.get("ag_periodo"))
+    if not fila:
+        st.session_state["_crn_info"] = ("nuevo", int(crn_v), None)
+        return
+    if fila.get("materia_id") in materias_dict:
+        st.session_state["ag_materia"] = fila["materia_id"]
+        _al_elegir_materia()
+    if fila.get("carrera_id") in carrera_label:
+        st.session_state["ag_carrera"] = fila["carrera_id"]
+    if fila.get("maestro_clave") in maestros_dict:
+        st.session_state["ag_maestro"] = fila["maestro_clave"]
+    elif fila.get("maestro_clave") is None:
+        st.session_state["ag_maestro"] = None
+    st.session_state["_crn_info"] = (origen, int(crn_v), fila)
+
+
 # 1. Datos principales
 st.subheader("1️⃣ Datos de la clase")
 col1, col2, col3 = st.columns(3)
 with col1:
-    crn = st.number_input("CRN (opcional, si lo dejas vacío se genera solo)", min_value=1, step=1, value=None, placeholder="Ej. 25001", key="ag_crn")
     periodo_label = {p["id"]: etiqueta_periodo(p["id"], p.get("descripcion")) for p in periodos}
-    periodo_sel = st.selectbox("Periodo *", [p["id"] for p in periodos],
+    periodo_sel = st.selectbox("Periodo *", [p["id"] for p in periodos], on_change=_al_cambiar_crn,
                                format_func=lambda x: periodo_label.get(x, str(x)), key="ag_periodo")
+    crn = st.number_input("CRN (opcional, si lo dejas vacío se genera solo)", min_value=1, step=1, value=None,
+                          placeholder="Ej. 25001", key="ag_crn", on_change=_al_cambiar_crn,
+                          help="Si el CRN ya existe, se llenan solos la materia y el docente (puedes cambiarlos).")
+    _info = st.session_state.get("_crn_info")
+    if crn and _info and _info[1] == int(crn):
+        _origen, _, _fila = _info
+        if _origen == "nuevo":
+            st.caption("🆕 CRN nuevo: elige materia y docente.")
+        else:
+            _mat = materias_dict.get(_fila.get("materia_id"), _fila.get("materia_id") or "—")
+            _doc = maestros_dict.get(_fila.get("maestro_clave"), "Sin docente")
+            if _origen == "mismo_periodo_activa":
+                st.warning(f"⚠️ El CRN {int(crn)} ya existe en este periodo ({_mat} · {_doc}). "
+                           "Para cambiarlo usa 'Editar Clases'.")
+            elif _origen == "mismo_periodo_archivada":
+                st.info(f"📦 El CRN {int(crn)} está archivado en este periodo. Se trajeron materia y docente: "
+                        f"{_mat} · {_doc}.")
+            else:
+                st.info(f"↩️ Se trajeron materia y docente del CRN {int(crn)} en el periodo "
+                        f"{_fila.get('periodo_id')}: {_mat} · {_doc}. Puedes cambiarlos.")
 with col2:
     materia_sel = st.selectbox("Materia *", materia_ids, key="ag_materia", on_change=_al_elegir_materia,
                                format_func=lambda i: "— Elige materia —" if i is None else f"{i} · {materias_dict.get(i, '')}")
@@ -383,26 +449,44 @@ h_edit = st.data_editor(
 # Disponibilidad del salón: qué está ocupado en el rango de fechas de la clase que estás creando.
 # Se busca por traslape de fechas (no por periodo administrativo), porque un salón físico
 # solo puede estar en un lugar a la vez, sin importar de qué periodo sean las otras clases.
-with st.expander("🔎 Ver disponibilidad de un salón (para saber qué horarios están libres)"):
+def mostrar_disponibilidad(salon):
+    if not fi or not ff:
+        st.warning(f"⚠️ Para ver la disponibilidad de {salon}, pon arriba la fecha de inicio y de fin.")
+        return
+    try:
+        hors = client.rpc("disponibilidad_de_salon", {
+            "p_salon": salon,
+            "p_fecha_ini": fi.isoformat(),
+            "p_fecha_fin": ff.isoformat(),
+        }).execute().data or []
+    except Exception as e:
+        st.error(f"No se pudo consultar la disponibilidad de {salon}: {e}")
+        return
+    if not hors:
+        st.success(f"🟢 {salon} está libre entre {fi.isoformat()} y {ff.isoformat()}.")
+        return
+    df_grid, _ = construir_horario_cuadricula(hors, etiqueta_extra="salon")
+    if df_grid is not None and not df_grid.empty:
+        st.caption(f"Horario ocupado de {salon} entre {fi.isoformat()} y {ff.isoformat()}. "
+                   f"Las celdas con — están libres. (Incluye clases de cualquier periodo cuyas fechas se traslapen.)")
+        st.dataframe(df_grid, use_container_width=True, hide_index=True,
+                     height=38 + len(df_grid) * 38 + 3)
+
+
+# En cuanto se elige un salón en la tabla, se despliega solo su disponibilidad.
+salones_en_tabla = []
+for _, _row in h_edit.iterrows():
+    _s = _texto(_row.get("Salón"))
+    if _s and not _check(_row.get("Virtual")) and _s not in salones_en_tabla:
+        salones_en_tabla.append(_s)
+for _s in salones_en_tabla:
+    st.markdown(f"**🔎 Disponibilidad de {_s}**")
+    mostrar_disponibilidad(_s)
+
+with st.expander("🔎 Ver disponibilidad de otro salón (para saber qué horarios están libres)"):
     ver_salon = st.selectbox("Salón a revisar", [""] + salon_codigos, key="ag_ver_salon")
     if ver_salon:
-        if not fi or not ff:
-            st.warning("⚠️ Primero pon las fechas de inicio y fin arriba para saber qué está ocupado en esas fechas.")
-        else:
-            hors = client.rpc("disponibilidad_de_salon", {
-                "p_salon": ver_salon,
-                "p_fecha_ini": fi.isoformat(),
-                "p_fecha_fin": ff.isoformat(),
-            }).execute().data or []
-            if not hors:
-                st.success(f"🟢 {ver_salon} está libre entre {fi.isoformat()} y {ff.isoformat()}.")
-            else:
-                df_grid, _ = construir_horario_cuadricula(hors, etiqueta_extra="salon")
-                if df_grid is not None and not df_grid.empty:
-                    st.caption(f"Horario ocupado de {ver_salon} entre {fi.isoformat()} y {ff.isoformat()}. "
-                               f"Las celdas con — están libres. (Incluye clases de cualquier periodo cuyas fechas se traslapen.)")
-                    st.dataframe(df_grid, use_container_width=True, hide_index=True,
-                                 height=38 + len(df_grid) * 38 + 3)
+        mostrar_disponibilidad(ver_salon)
 
 # Vista tradicional de la clase que estás creando
 materia_nombre = materias_dict.get(materia_sel, "") if materia_sel else ""
