@@ -24,7 +24,8 @@ from app.utils.escenarios import formulario_salon_nuevo
 # Tipo de alta de la clase. Solo "Nueva materia" exige CRN.
 TIPO_NUEVA_MATERIA = "Nueva materia"
 TIPO_EVENTO = "Eventos u otros"
-TIPOS_ALTA = [TIPO_NUEVA_MATERIA, "Reposición / adelanto (Desarrollo Académico)", "Cambio interno TyL", TIPO_EVENTO]
+TIPO_REPOSICION = "Reposición / adelanto (Desarrollo Académico)"
+TIPOS_ALTA = [TIPO_NUEVA_MATERIA, TIPO_REPOSICION, "Cambio interno TyL", TIPO_EVENTO]
 
 DIAS = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"]
 
@@ -366,27 +367,32 @@ with col1:
     tipo_alta = st.selectbox("Tipo de alta *", [None] + TIPOS_ALTA, key="ag_tipo_alta",
                              format_func=lambda t: "— Elige el tipo de alta —" if t is None else t)
     crn_obligatorio = tipo_alta == TIPO_NUEVA_MATERIA
-    crn = st.number_input("CRN *" if crn_obligatorio else "CRN (opcional, si lo dejas vacío se genera solo)",
-                          min_value=1, step=1, value=None,
-                          placeholder="Ej. 25001", key="ag_crn", on_change=_al_cambiar_crn,
-                          help="Si el CRN ya existe, se llenan solos la materia y el docente (puedes cambiarlos).")
-    _info = st.session_state.get("_crn_info")
-    if crn and _info and _info[1] == int(crn):
-        _origen, _, _fila = _info
-        if _origen == "nuevo":
-            st.caption("🆕 CRN nuevo: elige materia y docente.")
-        else:
-            _mat = materias_dict.get(_fila.get("materia_id"), _fila.get("materia_id") or "—")
-            _doc = maestros_dict.get(_fila.get("maestro_clave"), "Sin docente")
-            if _origen == "mismo_periodo_activa":
-                st.warning(f"⚠️ El CRN {int(crn)} ya existe en este periodo ({_mat} · {_doc}). "
-                           "Para cambiarlo usa 'Editar Clases'.")
-            elif _origen == "mismo_periodo_archivada":
-                st.info(f"📦 El CRN {int(crn)} está archivado en este periodo. Se trajeron materia y docente: "
-                        f"{_mat} · {_doc}.")
+    if tipo_alta == TIPO_EVENTO:
+        # Eventos: sin CRN a la vista (se genera solo)
+        crn = None
+        st.caption("🔢 El CRN del evento se genera automáticamente.")
+    else:
+        crn = st.number_input("CRN *" if crn_obligatorio else "CRN (opcional, si lo dejas vacío se genera solo)",
+                              min_value=1, step=1, value=None,
+                              placeholder="Ej. 25001", key="ag_crn", on_change=_al_cambiar_crn,
+                              help="Si el CRN ya existe, se llenan solos la materia y el docente (puedes cambiarlos).")
+        _info = st.session_state.get("_crn_info")
+        if crn and _info and _info[1] == int(crn):
+            _origen, _, _fila = _info
+            if _origen == "nuevo":
+                st.caption("🆕 CRN nuevo: elige materia y docente.")
             else:
-                st.info(f"↩️ Se trajeron materia y docente del CRN {int(crn)} en el periodo "
-                        f"{_fila.get('periodo_id')}: {_mat} · {_doc}. Puedes cambiarlos.")
+                _mat = materias_dict.get(_fila.get("materia_id"), _fila.get("materia_id") or "—")
+                _doc = maestros_dict.get(_fila.get("maestro_clave"), "Sin docente")
+                if _origen == "mismo_periodo_activa":
+                    st.warning(f"⚠️ El CRN {int(crn)} ya existe en este periodo ({_mat} · {_doc}). "
+                               "Para cambiarlo usa 'Editar Clases'.")
+                elif _origen == "mismo_periodo_archivada":
+                    st.info(f"📦 El CRN {int(crn)} está archivado en este periodo. Se trajeron materia y docente: "
+                            f"{_mat} · {_doc}.")
+                else:
+                    st.info(f"↩️ Se trajeron materia y docente del CRN {int(crn)} en el periodo "
+                            f"{_fila.get('periodo_id')}: {_mat} · {_doc}. Puedes cambiarlos.")
 with col2:
     es_evento = tipo_alta == TIPO_EVENTO
     nombre_evento = ""
@@ -439,26 +445,31 @@ with col2:
                             st.success(f"✅ Materia '{nm_desc}' creada con clave {nueva_clave}.")
                             st.rerun()
 with col3:
-    maestro = st.selectbox("Maestro", maestro_claves, key="ag_maestro",
-                           format_func=lambda c: "— Sin maestro —" if c is None else maestros_dict.get(c, str(c)))
-    with st.expander("➕ Maestro nuevo (si no está en la lista)"):
-        st.caption("💡 La clave se genera automáticamente. Solo escribe el nombre.")
-        mn_nombre = st.text_input("Nombre completo", key="mn_nombre").strip()
-        if st.button("Agregar maestro"):
-            if not mn_nombre:
-                st.error("El nombre del maestro es obligatorio.")
-            else:
-                nueva_clave = generar_clave_maestro_unica(client)
-                if nueva_clave is None:
-                    st.error("No se pudo generar una clave automática.")
+    if es_evento:
+        # Eventos: sin maestro
+        maestro = None
+        st.caption("👤 Los eventos no llevan maestro; se registra el responsable.")
+    else:
+        maestro = st.selectbox("Maestro", maestro_claves, key="ag_maestro",
+                               format_func=lambda c: "— Sin maestro —" if c is None else maestros_dict.get(c, str(c)))
+        with st.expander("➕ Maestro nuevo (si no está en la lista)"):
+            st.caption("💡 La clave se genera automáticamente. Solo escribe el nombre.")
+            mn_nombre = st.text_input("Nombre completo", key="mn_nombre").strip()
+            if st.button("Agregar maestro"):
+                if not mn_nombre:
+                    st.error("El nombre del maestro es obligatorio.")
                 else:
-                    client.table("maestros").insert({
-                        "clave": nueva_clave, "nombre_completo": mn_nombre, "activo": True,
-                    }).execute()
-                    st.session_state["_nuevo_maestro"] = nueva_clave
-                    st.cache_data.clear()
-                    st.success(f"✅ Maestro '{mn_nombre}' creado con clave {nueva_clave}.")
-                    st.rerun()
+                    nueva_clave = generar_clave_maestro_unica(client)
+                    if nueva_clave is None:
+                        st.error("No se pudo generar una clave automática.")
+                    else:
+                        client.table("maestros").insert({
+                            "clave": nueva_clave, "nombre_completo": mn_nombre, "activo": True,
+                        }).execute()
+                        st.session_state["_nuevo_maestro"] = nueva_clave
+                        st.cache_data.clear()
+                        st.success(f"✅ Maestro '{mn_nombre}' creado con clave {nueva_clave}.")
+                        st.rerun()
 
 col4, col5, col6 = st.columns(3)
 with col4:
@@ -479,11 +490,23 @@ with col6:
     capacidad = 0
     inscritos = 0
 
-col_fi, col_ff = st.columns(2)
-with col_fi:
-    fi = st.date_input("Fecha inicio", value=None, key="ag_fi")
-with col_ff:
-    ff = st.date_input("Fecha fin", value=None, key="ag_ff")
+es_reposicion = tipo_alta == TIPO_REPOSICION
+dia_reposicion = None
+if es_reposicion:
+    # Reposición / adelanto: la clase es de UNA sola fecha
+    fecha_unica = st.date_input("Fecha de la reposición / adelanto *", value=None, key="ag_fecha_unica",
+                                help="La clase solo existe ese día. Los horarios deben ser de ese día de la semana.")
+    fi = ff = fecha_unica
+    if fecha_unica:
+        dia_reposicion = DIAS[fecha_unica.weekday()]
+        st.caption(f"📅 Solo se pueden capturar horarios del **{dia_reposicion}** "
+                   f"{fecha_unica.strftime('%d/%m/%Y')}; la disponibilidad del salón se revisa solo en esa fecha.")
+else:
+    col_fi, col_ff = st.columns(2)
+    with col_fi:
+        fi = st.date_input("Fecha inicio", value=None, key="ag_fi")
+    with col_ff:
+        ff = st.date_input("Fecha fin", value=None, key="ag_ff")
 
 # 2. Horarios
 st.subheader("2️⃣ Horarios")
@@ -512,7 +535,8 @@ df_h = pd.DataFrame({
 h_edit = st.data_editor(
     df_h, num_rows="dynamic", use_container_width=True, key="ag_hor",
     column_config={
-        "Día": st.column_config.SelectboxColumn("Día", options=DIAS, required=True),
+        "Día": st.column_config.SelectboxColumn("Día", options=[dia_reposicion] if dia_reposicion else DIAS,
+                                                required=True),
         "Inicio": st.column_config.SelectboxColumn("Inicio ⌄", options=HORAS_OPCIONES,
                                                     help="Doble click para abrir el menú de horas (cada 30 min)"),
         "Fin": st.column_config.SelectboxColumn("Fin ⌄", options=HORAS_OPCIONES,
@@ -594,6 +618,8 @@ if st.session_state.get("rol") == "admin":
 if st.button("➕ Crear clase", type="primary"):
     problemas = []  # (qué está mal, cómo arreglarlo)
 
+    if es_reposicion and not fi:
+        problemas.append(("Falta la fecha de la reposición / adelanto.", "Elige la fecha en que se dará la clase."))
     if tipo_alta is None:
         problemas.append(("No elegiste el tipo de alta.",
                           "Elige: " + ", ".join(TIPOS_ALTA) + "."))
@@ -638,6 +664,9 @@ if st.button("➕ Crear clase", type="primary"):
             continue
         if dia not in DIAS:
             problemas.append((f"Renglón {n} de horarios: falta el día.", "Elige un día de la lista."))
+        elif dia_reposicion and dia != dia_reposicion:
+            problemas.append((f"Renglón {n} de horarios: {dia} no coincide con la fecha de la reposición.",
+                              f"La reposición es el {dia_reposicion} {fi.strftime('%d/%m/%Y')}; usa solo ese día."))
         elif not _valida_hora(ini) or not _valida_hora(fin):
             problemas.append((f"Renglón {n} de horarios: hora mal escrita ('{ini}' - '{fin}').",
                               "Elige las horas del menú desplegable."))
