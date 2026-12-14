@@ -58,6 +58,11 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 
+# Diseño adaptable a computadora, tableta y móvil
+from app.utils.ui import estilos_responsivos
+estilos_responsivos()
+
+
 # ============================================
 # LOGIN / LOGOUT
 # ============================================
