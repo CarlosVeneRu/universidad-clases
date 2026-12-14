@@ -242,6 +242,7 @@ for pend, target in [("_nueva_materia", "ag_materia"), ("_nuevo_maestro", "ag_ma
     if pend in st.session_state:
         st.session_state[target] = st.session_state.pop(pend)
         if target == "ag_materia":
+            st.session_state["_materia_extra"] = st.session_state[target]
             st.session_state["_carreras_sugeridas"] = []
 
 def carreras_de_materia(materia_id):
@@ -258,6 +259,27 @@ def carreras_de_materia(materia_id):
             filas = []
         cuenta.update(f["carrera_id"] for f in filas if f.get("carrera_id"))
     return [c for c, _ in cuenta.most_common() if c in carrera_label]
+
+
+@st.cache_data(ttl=300)
+def materias_de_periodo(periodo_id):
+    """Materias que tienen clases (activas o archivadas) en el periodo."""
+    ids = set()
+    if not periodo_id:
+        return ids
+    for tabla in ("clases", "clases_archivadas"):
+        inicio, tam = 0, 1000
+        while True:
+            try:
+                filas = (client.table(tabla).select("materia_id").eq("periodo_id", periodo_id)
+                         .order("crn").range(inicio, inicio + tam - 1).execute().data) or []
+            except Exception:
+                filas = []
+            ids.update(f["materia_id"] for f in filas if f.get("materia_id"))
+            if len(filas) < tam:
+                break
+            inicio += tam
+    return ids
 
 
 def _al_elegir_materia():
@@ -305,6 +327,7 @@ def _al_cambiar_crn():
         return
     if fila.get("materia_id") in materias_dict:
         st.session_state["ag_materia"] = fila["materia_id"]
+        st.session_state["_materia_extra"] = fila["materia_id"]
         _al_elegir_materia()
     if fila.get("carrera_id") in carrera_label:
         st.session_state["ag_carrera"] = fila["carrera_id"]
@@ -347,7 +370,20 @@ with col1:
                 st.info(f"↩️ Se trajeron materia y docente del CRN {int(crn)} en el periodo "
                         f"{_fila.get('periodo_id')}: {_mat} · {_doc}. Puedes cambiarlos.")
 with col2:
-    materia_sel = st.selectbox("Materia *", materia_ids, key="ag_materia", on_change=_al_elegir_materia,
+    ver_todas_materias = st.checkbox("Ver todas las materias del catálogo", key="ag_todas_materias",
+                                     help="Por defecto solo aparecen las materias que ya tienen clases en el periodo elegido.")
+    if ver_todas_materias:
+        opciones_materia = materia_ids
+    else:
+        _del_periodo = materias_de_periodo(periodo_sel)
+        # Excepción: la materia que trajo el CRN o la que se acaba de crear
+        _extra = st.session_state.get("_materia_extra")
+        opciones_materia = [None] + [m for m in materia_ids[1:] if m in _del_periodo or m == _extra]
+        if not _del_periodo:
+            st.caption("ℹ️ Este periodo aún no tiene clases cargadas; activa 'Ver todas las materias'.")
+    if st.session_state.get("ag_materia") not in opciones_materia:
+        st.session_state["ag_materia"] = None
+    materia_sel = st.selectbox("Materia *", opciones_materia, key="ag_materia", on_change=_al_elegir_materia,
                                format_func=lambda i: "— Elige materia —" if i is None else f"{i} · {materias_dict.get(i, '')}")
     with st.expander("➕ Materia nueva (si no está en la lista)"):
         st.caption("💡 La clave se genera automáticamente. Solo escribe el nombre.")
