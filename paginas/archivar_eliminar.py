@@ -338,6 +338,10 @@ with col_contenido:
                     st.rerun()
 
             with col_b:
+              if ROL_ACTUAL != "admin":
+                st.markdown("**🗑️ Eliminar**")
+                st.info("🔒 Solo el administrador puede eliminar clases. Puedes archivarlas.")
+              else:
                 st.markdown("**🗑️ Eliminar** (permanente, no se puede deshacer)")
                 confirmo_del = st.checkbox(
                     f"✓ Confirmo que quiero **eliminar permanentemente** las {len(seleccion)} clase(s) marcada(s).",
@@ -394,6 +398,10 @@ with col_contenido:
                     st.rerun()
 
             with col_e:
+              if ROL_ACTUAL != "admin":
+                st.markdown("**🗑️ Eliminar del archivo**")
+                st.info("🔒 Solo el administrador puede eliminar clases.")
+              else:
                 st.markdown("**🗑️ Eliminar del archivo** (permanente)")
                 confirmo_elim_arch = st.checkbox(
                     f"✓ Confirmo que quiero **eliminar permanentemente del archivo** las {len(seleccion)} clase(s) marcada(s).",
@@ -688,8 +696,8 @@ with col_contenido:
                  "Si solo quieres sacar clases de la vista, usa el archivado.")
 
         rol = st.session_state.get("rol", "viewer")
-        if rol not in ("admin", "moderador"):
-            st.info("🔒 Solo el administrador y el moderador pueden usar esta sección.")
+        if rol != "admin":
+            st.info("🔒 Solo el administrador puede borrar registros.")
         else:
             if "_bp_ok" in st.session_state:
                 st.success(st.session_state.pop("_bp_ok"))
