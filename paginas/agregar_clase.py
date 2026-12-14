@@ -23,7 +23,8 @@ from app.utils.escenarios import formulario_salon_nuevo
 
 # Tipo de alta de la clase. Solo "Nueva materia" exige CRN.
 TIPO_NUEVA_MATERIA = "Nueva materia"
-TIPOS_ALTA = [TIPO_NUEVA_MATERIA, "Reposición / adelanto (Desarrollo Académico)", "Cambio interno TyL"]
+TIPO_EVENTO = "Eventos u otros"
+TIPOS_ALTA = [TIPO_NUEVA_MATERIA, "Reposición / adelanto (Desarrollo Académico)", "Cambio interno TyL", TIPO_EVENTO]
 
 DIAS = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"]
 
@@ -179,6 +180,23 @@ def generar_clave_maestro_unica(client):
             return candidato
         candidato += 1
     return None
+
+
+def obtener_materia_evento(client, nombre, semanas=None):
+    """Los eventos no tienen materia, pero cada clase necesita una. Se usa una clave EVT####
+    con el nombre del evento (se reutiliza si ya existe un evento con el mismo nombre)."""
+    nombre = nombre.strip().upper()
+    existentes = client.table("materias").select("id, descripcion").like("id", "EVT%").execute().data or []
+    for m in existentes:
+        if (m.get("descripcion") or "").strip().upper() == nombre:
+            return m["id"]
+    ocupados = {m["id"].upper() for m in existentes if m.get("id")}
+    for num in range(1, 10000):
+        clave = f"EVT{num:04d}"
+        if clave not in ocupados:
+            client.table("materias").insert({"id": clave, "descripcion": nombre, "semanas_curso": semanas}).execute()
+            return clave
+    raise RuntimeError("No hay claves de evento disponibles.")
 
 
 def calcular_semanas(fecha_ini, fecha_fin):
@@ -370,42 +388,56 @@ with col1:
                 st.info(f"↩️ Se trajeron materia y docente del CRN {int(crn)} en el periodo "
                         f"{_fila.get('periodo_id')}: {_mat} · {_doc}. Puedes cambiarlos.")
 with col2:
-    ver_todas_materias = st.checkbox("Ver todas las materias del catálogo", key="ag_todas_materias",
-                                     help="Por defecto solo aparecen las materias que ya tienen clases en el periodo elegido.")
-    if ver_todas_materias:
-        opciones_materia = materia_ids
+    es_evento = tipo_alta == TIPO_EVENTO
+    nombre_evento = ""
+    responsable_evento = ""
+    if es_evento:
+        # Un evento no lleva materia: se desactiva el campo y se pide el nombre del evento.
+        st.selectbox("Materia", ["— No aplica para eventos —"], disabled=True, key="ag_materia_evento")
+        nombre_evento = st.text_input("Nombre del evento *", key="ag_evento_nombre",
+                                      placeholder="Ej. Congreso de Ingeniería").strip()
+        responsable_evento = st.text_input("Responsable del evento *", key="ag_evento_responsable",
+                                           placeholder="Nombre de quien organiza").strip()
+        materia_sel = None
     else:
-        _del_periodo = materias_de_periodo(periodo_sel)
-        # Excepción: la materia que trajo el CRN o la que se acaba de crear
-        _extra = st.session_state.get("_materia_extra")
-        opciones_materia = [None] + [m for m in materia_ids[1:] if m in _del_periodo or m == _extra]
-        if not _del_periodo:
-            st.caption("ℹ️ Este periodo aún no tiene clases cargadas; activa 'Ver todas las materias'.")
-    if st.session_state.get("ag_materia") not in opciones_materia:
-        st.session_state["ag_materia"] = None
-    materia_sel = st.selectbox("Materia *", opciones_materia, key="ag_materia", on_change=_al_elegir_materia,
-                               format_func=lambda i: "— Elige materia —" if i is None else f"{i} · {materias_dict.get(i, '')}")
-    with st.expander("➕ Materia nueva (si no está en la lista)"):
-        st.caption("💡 La clave se genera automáticamente. Solo escribe el nombre.")
-        nm_desc = st.text_input("Nombre de la materia", key="nm_desc").strip()
-        if st.button("Agregar materia"):
-            if not nm_desc:
-                st.error("El nombre de la materia es obligatorio.")
-            else:
-                nueva_clave = generar_clave_materia_unica(client)
-                if nueva_clave is None:
-                    st.error("No se pudo generar una clave automática.")
-                else:
-                    # Semanas se calculan de las fechas del formulario principal (si el usuario ya las puso)
-                    sem = calcular_semanas(st.session_state.get("ag_fi"), st.session_state.get("ag_ff"))
-                    client.table("materias").insert({
-                        "id": nueva_clave, "descripcion": nm_desc,
-                        "semanas_curso": sem,
-                    }).execute()
-                    st.session_state["_nueva_materia"] = nueva_clave
-                    st.cache_data.clear()
-                    st.success(f"✅ Materia '{nm_desc}' creada con clave {nueva_clave}.")
-                    st.rerun()
+        ver_todas_materias = st.checkbox("Ver todas las materias del catálogo", key="ag_todas_materias",
+                                         help="Por defecto solo aparecen las materias que ya tienen clases en el periodo elegido.")
+        if ver_todas_materias:
+            opciones_materia = materia_ids
+        else:
+            _del_periodo = materias_de_periodo(periodo_sel)
+            # Excepción: la materia que trajo el CRN o la que se acaba de crear
+            _extra = st.session_state.get("_materia_extra")
+            opciones_materia = [None] + [m for m in materia_ids[1:] if m in _del_periodo or m == _extra]
+            if not _del_periodo:
+                st.caption("ℹ️ Este periodo aún no tiene clases cargadas; activa 'Ver todas las materias'.")
+        if st.session_state.get("ag_materia") not in opciones_materia:
+            st.session_state["ag_materia"] = None
+        materia_sel = st.selectbox("Materia *", opciones_materia, key="ag_materia", on_change=_al_elegir_materia,
+                                   format_func=lambda i: "— Elige materia —" if i is None else f"{i} · {materias_dict.get(i, '')}")
+        # "Materia nueva" solo aparece mientras no se haya elegido una materia
+        if materia_sel is None:
+            with st.expander("➕ Materia nueva (si no está en la lista)"):
+                st.caption("💡 La clave se genera automáticamente. Solo escribe el nombre.")
+                nm_desc = st.text_input("Nombre de la materia", key="nm_desc").strip()
+                if st.button("Agregar materia"):
+                    if not nm_desc:
+                        st.error("El nombre de la materia es obligatorio.")
+                    else:
+                        nueva_clave = generar_clave_materia_unica(client)
+                        if nueva_clave is None:
+                            st.error("No se pudo generar una clave automática.")
+                        else:
+                            # Semanas se calculan de las fechas del formulario principal (si el usuario ya las puso)
+                            sem = calcular_semanas(st.session_state.get("ag_fi"), st.session_state.get("ag_ff"))
+                            client.table("materias").insert({
+                                "id": nueva_clave, "descripcion": nm_desc,
+                                "semanas_curso": sem,
+                            }).execute()
+                            st.session_state["_nueva_materia"] = nueva_clave
+                            st.cache_data.clear()
+                            st.success(f"✅ Materia '{nm_desc}' creada con clave {nueva_clave}.")
+                            st.rerun()
 with col3:
     maestro = st.selectbox("Maestro", maestro_claves, key="ag_maestro",
                            format_func=lambda c: "— Sin maestro —" if c is None else maestros_dict.get(c, str(c)))
@@ -533,7 +565,7 @@ with st.expander("🔎 Ver disponibilidad de otro salón (para saber qué horari
         mostrar_disponibilidad(ver_salon)
 
 # Vista tradicional de la clase que estás creando
-materia_nombre = materias_dict.get(materia_sel, "") if materia_sel else ""
+materia_nombre = nombre_evento if es_evento else (materias_dict.get(materia_sel, "") if materia_sel else "")
 preview = []
 for _, row in h_edit.iterrows():
     dia = _texto(row.get("Día"))
@@ -583,7 +615,12 @@ if st.button("➕ Crear clase", type="primary"):
         else:
             st.info(f"Grupo generado automáticamente: **{grupo}**")
 
-    if materia_sel is None:
+    if es_evento:
+        if not nombre_evento:
+            problemas.append(("No escribiste el nombre del evento.", "Escríbelo en 'Nombre del evento'."))
+        if not responsable_evento:
+            problemas.append(("No escribiste el responsable del evento.", "Escríbelo en 'Responsable del evento'."))
+    elif materia_sel is None:
         problemas.append(("No elegiste materia.", "Selecciona una materia (o créala con el botón ➕)."))
     if crn and client.table("clases").select("crn").eq("crn", int(crn)).eq("periodo_id", periodo_sel).execute().data:
         problemas.append((f"El CRN {int(crn)} ya existe en el periodo {periodo_sel}.",
@@ -659,6 +696,15 @@ if st.button("➕ Crear clase", type="primary"):
         st.info("Cambia el salón o la hora en la tabla de horarios y vuelve a intentar.")
         st.stop()
 
+    # Eventos: la base pide una materia, así que el evento se guarda como una "materia" EVT con su nombre
+    if es_evento:
+        try:
+            materia_sel = obtener_materia_evento(client, f"{nombre_evento} (RESP. {responsable_evento})",
+                                                 calcular_semanas(fi, ff))
+        except Exception as e:
+            st.error(f"❌ No se pudo registrar el evento: {e}")
+            st.stop()
+
     # Calcular status según fechas
     status = calcular_status(fi, ff)
 
@@ -678,7 +724,10 @@ if st.button("➕ Crear clase", type="primary"):
         if filas:
             client.table("horarios").insert(filas).execute()
         registrar(client, "AGREGAR", "CLASE",
-                  f"{tipo_alta} · {materias_dict.get(materia_sel, materia_sel)} · grupo {grupo}",
+                  f"{tipo_alta} · "
+                  + (f"{nombre_evento} · responsable: {responsable_evento}" if es_evento
+                     else str(materias_dict.get(materia_sel, materia_sel)))
+                  + f" · grupo {grupo}",
                   crn=crn, periodo_id=periodo_sel)
         st.success(f"✅ Clase {int(crn)} creada (status: {status}). Ya aparece en todo el sistema.")
     except Exception as e:
