@@ -95,9 +95,12 @@ def pantalla_login():
         )
         st.markdown("<div style='height:2vh'></div>", unsafe_allow_html=True)
 
-        usuario = st.text_input("Usuario", key="login_usuario", placeholder="Tu usuario")
-        password = st.text_input("Contraseña", type="password", key="login_password", placeholder="Tu contraseña")
-        entrar = st.button("Entrar", type="primary", use_container_width=True)
+        # Dentro de un formulario: al presionar "Entrar" se envía lo que haya en los campos,
+        # incluso si el navegador los llenó solo (autocompletado). Enter también envía.
+        with st.form("form_login", border=False):
+            usuario = st.text_input("Usuario", key="login_usuario", placeholder="Tu usuario")
+            password = st.text_input("Contraseña", type="password", key="login_password", placeholder="Tu contraseña")
+            entrar = st.form_submit_button("Entrar", type="primary", use_container_width=True)
 
         # Pista al navegador: es un login, no un registro (evita el popup de "crear contraseña")
         st.components.v1.html(
@@ -115,6 +118,7 @@ def pantalla_login():
         )
 
         if entrar:
+            usuario = (usuario or "").strip()
             if not usuario or not password:
                 st.error("Escribe tu usuario y contraseña.")
                 return
