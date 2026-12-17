@@ -120,7 +120,7 @@ def mostrar(filas, clave, nota_vacia):
     st.markdown("#### Resumen por usuario")
     resumen = pd.crosstab(df["usuario"], df["accion"].map(lambda a: ICONOS.get(a, a)))
     resumen["Total"] = resumen.sum(axis=1)
-    st.dataframe(resumen.sort_values("Total", ascending=False), use_container_width=True)
+    st.dataframe(resumen.sort_values("Total", ascending=False), width="stretch")
 
     st.markdown(f"#### Detalle ({len(df)} movimientos)")
     vista = df.sort_values("fecha", ascending=False).copy()
@@ -132,7 +132,7 @@ def mostrar(filas, clave, nota_vacia):
         if c in vista.columns:
             vista[c] = pd.to_numeric(vista[c], errors="coerce").astype("Int64")
     vista = vista[[c for c in columnas if c in vista.columns]].rename(columns=columnas)
-    st.dataframe(vista, use_container_width=True, hide_index=True, height=420)
+    st.dataframe(vista, width="stretch", hide_index=True, height=420)
 
     buf = BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:

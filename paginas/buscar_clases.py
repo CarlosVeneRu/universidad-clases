@@ -73,7 +73,7 @@ def _mostrar_detalle_clase(c):
     df_grid, _ = construir_horario_cuadricula(hors, etiqueta_extra="salon")
     if df_grid is not None and not df_grid.empty:
         st.markdown("**Horario semanal:**")
-        st.dataframe(df_grid, use_container_width=True, hide_index=True,
+        st.dataframe(df_grid, width="stretch", hide_index=True,
                      height=38 + len(df_grid) * 38 + 3)
 
 
@@ -459,9 +459,9 @@ def main():
     # Botón de búsqueda
     col_btn1, col_btn2 = st.columns([1, 5])
     with col_btn1:
-        buscar = st.button("🔍 Buscar", type="primary", use_container_width=True)
+        buscar = st.button("🔍 Buscar", type="primary", width="stretch")
     with col_btn2:
-        if st.button("🔄 Limpiar filtros", use_container_width=False):
+        if st.button("🔄 Limpiar filtros", width="content"):
             st.rerun()
 
     # ===== EJECUTAR BÚSQUEDA =====
@@ -572,7 +572,7 @@ def main():
             "Inscritos/Cap": inscritos_str,
             "F. Inicio": c.get("fecha_inicio") or "", "F. Fin": c.get("fecha_fin") or "",
         })
-    st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True, height=460)
+    st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True, height=460)
     st.caption(f"Mostrando {total} resultado(s).")
 
     st.divider()

@@ -21,6 +21,7 @@ from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_t
 from app.utils.horarios import construir_horario_cuadricula
 from app.utils.escenarios import formulario_salon_nuevo
 from app.utils.capacidades import completar_capacidades, problemas_capacidad
+from app.utils.esquema import existe
 
 # Tipo de alta de la clase. Solo "Nueva materia" exige CRN.
 TIPO_NUEVA_MATERIA = "Nueva materia"
@@ -537,7 +538,7 @@ df_h = pd.DataFrame({
 })
 
 h_edit = st.data_editor(
-    df_h, num_rows="dynamic", use_container_width=True, key="ag_hor",
+    df_h, num_rows="dynamic", width="stretch", key="ag_hor",
     column_config={
         "Día": st.column_config.SelectboxColumn("Día", options=[dia_reposicion] if dia_reposicion else DIAS,
                                                 required=True),
@@ -575,7 +576,7 @@ def mostrar_disponibilidad(salon):
     if df_grid is not None and not df_grid.empty:
         st.caption(f"Horario ocupado de {salon} entre {fi.isoformat()} y {ff.isoformat()}. "
                    f"Las celdas con — están libres. (Incluye clases de cualquier periodo cuyas fechas se traslapen.)")
-        st.dataframe(df_grid, use_container_width=True, hide_index=True,
+        st.dataframe(df_grid, width="stretch", hide_index=True,
                      height=38 + len(df_grid) * 38 + 3)
 
 
@@ -612,7 +613,7 @@ if preview:
     st.markdown("**Vista tradicional del horario de esta clase**")
     df_g2, _ = construir_horario_cuadricula(preview, etiqueta_extra="salon")
     if df_g2 is not None and not df_g2.empty:
-        st.dataframe(df_g2, use_container_width=True, hide_index=True, height=38 + len(df_g2) * 38 + 3)
+        st.dataframe(df_g2, width="stretch", hide_index=True, height=38 + len(df_g2) * 38 + 3)
 
 # 3. Crear
 st.divider()
@@ -758,7 +759,9 @@ if st.button("➕ Crear clase", type="primary"):
 
     try:
         ahora = datetime.now().isoformat()
+        _extra_cols = {"tipo_alta": tipo_alta} if existe(client, "clases", "tipo_alta") else {}
         client.table("clases").insert({
+            **_extra_cols,
             "crn": int(crn), "periodo_id": periodo_sel, "grupo": grupo or None,
             "materia_id": materia_sel, "maestro_clave": maestro, "carrera_id": carrera_sel,
             "status": status, "capacidad_materia": int(capacidad), "inscritos": int(inscritos),

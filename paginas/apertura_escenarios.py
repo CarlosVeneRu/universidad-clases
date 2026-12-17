@@ -140,8 +140,8 @@ def ventana_aviso(lista):
     horas = sorted({f["ini"] for f in lista})
     st.markdown(f"**{NOMBRE_DIA[dia].capitalize()} {fecha.strftime('%d/%m/%Y')}** · próximas clases a las "
                 + ", ".join(_hhmm(h) for h in horas))
-    st.dataframe(tabla(lista, ref), use_container_width=True, hide_index=True)
-    if st.button("✅ Enterado", type="primary", use_container_width=True):
+    st.dataframe(tabla(lista, ref), width="stretch", hide_index=True)
+    if st.button("✅ Enterado", type="primary", width="stretch"):
         st.session_state["_ap_avisados"] |= {(fecha.isoformat(), f["CRN"], f["Salón"], f["ini"]) for f in lista}
         st.rerun()
 
@@ -163,11 +163,11 @@ else:
     if urgentes:
         st.error("⏰ **Abrir ya** (inician en 15 minutos o menos): "
                  + ", ".join(sorted({f'{f["Salón"]} ({_hhmm(f["ini"])})' for f in urgentes})))
-    st.dataframe(tabla(proximas, ref), use_container_width=True, hide_index=True)
+    st.dataframe(tabla(proximas, ref), width="stretch", hide_index=True)
 
 with st.expander(f"🟢 En uso ahora ({len(en_curso)})"):
     if en_curso:
-        st.dataframe(tabla(en_curso), use_container_width=True, hide_index=True)
+        st.dataframe(tabla(en_curso), width="stretch", hide_index=True)
     else:
         st.caption("Ningún salón en uso a esta hora.")
 
@@ -176,7 +176,7 @@ with st.expander(f"📋 Todo el {NOMBRE_DIA[dia]} {fecha.strftime('%d/%m/%Y')} (
     if df_dia.empty:
         st.caption("No hay clases presenciales programadas ese día.")
     else:
-        st.dataframe(df_dia, use_container_width=True, hide_index=True)
+        st.dataframe(df_dia, width="stretch", hide_index=True)
         buf = BytesIO()
         df_dia.to_excel(buf, index=False, sheet_name="Apertura")
         st.download_button("📥 Descargar en Excel", buf.getvalue(),

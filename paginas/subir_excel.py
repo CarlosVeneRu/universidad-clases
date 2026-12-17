@@ -90,7 +90,7 @@ if st.session_state.archivo_nombre != archivo.name:
 
 col_btn1, col_btn2 = st.columns([1, 3])
 with col_btn1:
-    if st.button("🔍 Analizar cambios", type="primary", use_container_width=True):
+    if st.button("🔍 Analizar cambios", type="primary", width="stretch"):
         with st.spinner("Analizando diferencias..."):
             try:
                 resultado = analizar_cambios(df)
@@ -158,7 +158,7 @@ if res['nuevas']:
                 "Materia": datos.get('materia_id') or '',
                 "Inscritos": datos.get('inscritos', 0)
             })
-        st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True)
         if len(res['nuevas']) > 50:
             st.caption(f"... y {len(res['nuevas']) - 50} más")
 
@@ -182,7 +182,7 @@ if res['actualizadas']:
                     "Antes": str(vals['antes']) if vals['antes'] is not None else '(vacío)',
                     "Después": str(vals['despues']) if vals['despues'] is not None else '(vacío)'
                 })
-            st.dataframe(pd.DataFrame(diffs), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(diffs), width="stretch", hide_index=True)
             st.markdown("---")
         if len(res['actualizadas']) > 20:
             st.caption(f"... y {len(res['actualizadas']) - 20} más")
@@ -357,7 +357,7 @@ if _arch_list:
                 "Archivada por": d.get("archivado_por", ""),
                 "Archivada en": (d.get("archivado_en") or "")[:10],
             })
-        st.dataframe(filas_ar, use_container_width=True, hide_index=True)
+        st.dataframe(filas_ar, width="stretch", hide_index=True)
         if len(_arch_list) > 200:
             st.caption(f"Mostrando 200 de {len(_arch_list)}.")
 
@@ -380,7 +380,7 @@ with col_apl1:
         "🚀 Aplicar cambios",
         type="primary",
         disabled=not confirmacion,
-        use_container_width=True
+        width="stretch"
     ):
         with st.spinner("Aplicando cambios... no cierres esta ventana"):
             try:

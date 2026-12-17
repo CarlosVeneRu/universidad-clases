@@ -62,7 +62,7 @@ if filtro:
 st.caption(f"{len(df)} escenario(s)")
 st.dataframe(df.rename(columns={"codigo": "Código", "descripcion": "Descripción",
                                 "capacidad": "Capacidad", "tipo_uso_descripcion": "Tipo de uso"}),
-             use_container_width=True, hide_index=True)
+             width="stretch", hide_index=True)
 
 
 # ---------------- Capacidades del reporte de Banner ----------------
@@ -83,7 +83,7 @@ if _distintas:
     with st.expander("Ver escenarios con capacidad diferente al reporte"):
         st.dataframe(pd.DataFrame([{"Código": x["codigo"], "En la base": x["capacidad"],
                                     "En el reporte": _cat[x["codigo"].upper()]} for x in _distintas]),
-                     use_container_width=True, hide_index=True)
+                     width="stretch", hide_index=True)
 if _sin_dato:
     st.caption("⚠️ Sin capacidad registrada (no se podrán asignar hasta que la captures arriba): "
                + ", ".join(sorted(_sin_dato)[:30]) + ("…" if len(_sin_dato) > 30 else ""))

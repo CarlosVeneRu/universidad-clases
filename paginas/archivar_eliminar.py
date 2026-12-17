@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from datetime import date
+from datetime import date, datetime
+import pandas as pd
 import streamlit as st
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
@@ -251,7 +252,7 @@ def render_tabla_seleccion(prefijo, es_archivadas=False, estado_temporal="todas"
         cols = st.columns([0.5, 1, 1.2, 3, 2, 2, 0.8])
         clave = (r["crn"], r["periodo_id"])
         with cols[0]:
-            marcado = st.checkbox("", key=f"{prefijo}_chk_{r['crn']}_{r['periodo_id']}", label_visibility="collapsed")
+            marcado = st.checkbox("Marcar", key=f"{prefijo}_chk_{r['crn']}_{r['periodo_id']}", label_visibility="collapsed")
         cols[1].markdown(f"`{r['crn']}`")
         cols[2].markdown(f"**{nivel_de_clave(r.get('clave_periodo'))}** · {r['periodo_id']}")
         cols[3].markdown(r.get("materia_descripcion") or "—")
@@ -716,13 +717,68 @@ with col_contenido:
                     q = q.eq("crn", crn)
                 return (q.limit(1).execute().count) or 0
 
-            def _confirmacion(palabra, total, etiqueta, key):
-                texto = st.text_input(f"Para confirmar, escribe **{palabra}**", key=f"{key}_conf")
-                listo = texto.strip().upper() == palabra and total > 0
+            def _leer_todo(tabla, periodo=None):
+                """Lee una tabla completa (de 1000 en 1000) para el respaldo."""
+                filas, ini = [], 0
+                while True:
+                    q = client.table(tabla).select("*")
+                    if periodo is not None:
+                        q = q.eq("periodo_id", periodo)
+                    lote = (q.range(ini, ini + 999).execute().data) or []
+                    filas.extend(lote)
+                    if len(lote) < 1000:
+                        return filas
+                    ini += 1000
+
+            def _respaldo(key, tablas, periodo=None, nombre="respaldo"):
+                """Obliga a descargar un Excel con lo que se va a borrar. Devuelve True cuando ya se descargó."""
+                from io import BytesIO
+                st.markdown("**1. Respaldo obligatorio** · antes de borrar, descarga el Excel con todo lo que se va a borrar.")
+                datos_key, ok_key = f"{key}_respaldo_xlsx", f"{key}_respaldo_ok"
+                firma = (tuple(tablas), periodo)
+                if st.session_state.get(f"{key}_respaldo_firma") != firma:
+                    st.session_state.pop(datos_key, None)
+                    st.session_state.pop(ok_key, None)
+                    st.session_state[f"{key}_respaldo_firma"] = firma
+                if datos_key not in st.session_state:
+                    if st.button("📦 Preparar respaldo en Excel", key=f"{key}_prep"):
+                        buf = BytesIO()
+                        with st.spinner("Preparando respaldo…"):
+                            with pd.ExcelWriter(buf, engine="openpyxl") as xw:
+                                for t in tablas:
+                                    por_periodo = periodo if t in ("clases", "clases_archivadas", "horarios") else None
+                                    df_t = pd.DataFrame(_leer_todo(t, por_periodo))
+                                    for col in df_t.columns:  # Excel no acepta objetos anidados
+                                        if df_t[col].map(lambda v: isinstance(v, (dict, list))).any():
+                                            df_t[col] = df_t[col].astype(str)
+                                    (df_t if not df_t.empty else pd.DataFrame({"(vacío)": []})).to_excel(
+                                        xw, sheet_name=t[:31], index=False)
+                        st.session_state[datos_key] = buf.getvalue()
+                        st.rerun()
+                    return False
+                st.download_button("📥 Descargar respaldo (Excel)", st.session_state[datos_key],
+                                   file_name=f"{nombre}_{datetime.now():%Y%m%d_%H%M}.xlsx",
+                                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                   key=f"{key}_descargar",
+                                   on_click=lambda: st.session_state.__setitem__(ok_key, True))
+                if st.session_state.get(ok_key):
+                    st.success("✅ Respaldo descargado. Guárdalo antes de continuar.")
+                    return True
+                st.caption("El botón de borrar se activa cuando descargues el respaldo.")
+                return False
+
+            def _confirmacion(palabra, total, etiqueta, key, respaldo_ok=True):
+                if respaldo_ok:
+                    st.markdown("**2. Confirmación**")
+                texto = st.text_input(f"Para confirmar, escribe **{palabra}**", key=f"{key}_conf",
+                                      disabled=not respaldo_ok)
+                listo = texto.strip().upper() == palabra and total > 0 and respaldo_ok
                 return st.button(etiqueta, type="primary", disabled=not listo, key=f"{key}_btn")
 
             def _hecho(msg, key):
                 st.session_state.pop(f"{key}_conf", None)
+                for sufijo in ("_respaldo_xlsx", "_respaldo_ok", "_respaldo_firma"):
+                    st.session_state.pop(f"{key}{sufijo}", None)
                 st.cache_data.clear()
                 st.session_state["_bp_ok"] = msg
                 st.rerun()
@@ -779,7 +835,10 @@ with col_contenido:
                     incluir_arch = st.checkbox("Borrar también las clases archivadas de este periodo",
                                                value=True, key="bp_incluir_arch")
                     total = n_act + (n_arch if incluir_arch else 0)
-                    if _confirmacion("BORRAR", total, f"🧨 Borrar {total} clase(s) del periodo {per_sel}", "bp"):
+                    _tablas = ["clases", "horarios"] + (["clases_archivadas"] if incluir_arch else [])
+                    _ok = _respaldo("bp", _tablas, periodo=per_sel, nombre=f"respaldo_periodo_{per_sel}") if total else False
+                    if _confirmacion("BORRAR", total, f"🧨 Borrar {total} clase(s) del periodo {per_sel}", "bp",
+                                     respaldo_ok=_ok):
                         try:
                             client.table("clases").delete().eq("periodo_id", per_sel).execute()
                             if incluir_arch:
@@ -794,7 +853,7 @@ with col_contenido:
             else:
                 st.warning("Esto borra **todo el registro**: todas las clases (activas y archivadas), sus "
                            "**horarios**, los **escenarios** (salones) y los **docentes**. Materias, carreras y "
-                           "cuentas de usuario **no** se borran. Descarga antes un respaldo en **Exportar Datos**.")
+                           "cuentas de usuario **no** se borran. Primero se descarga un respaldo en Excel.")
 
                 def _contar_tabla(tabla, col):
                     try:
@@ -813,7 +872,9 @@ with col_contenido:
                 m4.metric("Escenarios", n_sal)
                 m5.metric("Docentes", n_mae)
                 total = n_act + n_arch + n_hor + n_sal + n_mae
-                if _confirmacion("BORRAR TODO", total, "🧨 Borrar todo el registro", "bt"):
+                _ok = _respaldo("bt", ["clases", "clases_archivadas", "horarios", "salones", "maestros"],
+                                nombre="respaldo_todo") if total else False
+                if _confirmacion("BORRAR TODO", total, "🧨 Borrar todo el registro", "bt", respaldo_ok=_ok):
                     try:
                         # PostgREST exige un filtro en DELETE. Orden: horarios y clases primero,
                         # luego escenarios y docentes (las clases los referencian).

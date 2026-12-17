@@ -110,8 +110,8 @@ with tab_rep:
                      color_discrete_sequence=[ROJO, GRIS, NEGRO])
         fig.update_layout(height=380, yaxis_title="% de ocupación", yaxis_range=[0, 100],
                           legend_title_text="", margin=dict(t=10, b=10))
-        st.plotly_chart(fig, use_container_width=True)
-        st.dataframe(por_ed, use_container_width=True, hide_index=True)
+        st.plotly_chart(fig, width="stretch")
+        st.dataframe(por_ed, width="stretch", hide_index=True)
 
         # Por salón
         st.markdown("#### Por salón")
@@ -123,7 +123,7 @@ with tab_rep:
             df = df.sort_values("% Ocupación", ascending=(orden == "Menos ocupados primero"))
         columnas = ["Estado", "Salón", "Edificio", "Tipo", "Capacidad", "Horas/semana", "% Ocupación"] + cols_turno
         st.dataframe(
-            df[columnas], use_container_width=True, hide_index=True,
+            df[columnas], width="stretch", hide_index=True,
             column_config={c: st.column_config.ProgressColumn(c, format="%d%%", min_value=0, max_value=100)
                            for c in ["% Ocupación"] + cols_turno},
         )
@@ -179,7 +179,7 @@ with tab_vista:
                 return "background-color:#F6C6C8; color:#000"
             return "background-color:#FBE3E4; color:#000"
 
-        st.dataframe(tabla.style.map(_color), use_container_width=True,
+        st.dataframe(tabla.style.map(_color), width="stretch",
                      height=38 + len(tabla) * 35 + 3)
 
 # =============================================================================
@@ -227,7 +227,7 @@ with tab_req:
                     if cambian:
                         st.dataframe(pd.DataFrame([{"Materia": mat_nombre.get(m), "Clave": m,
                                                     "Tipos": ", ".join(v)} for m, v in list(cambian.items())[:200]]),
-                                     use_container_width=True, hide_index=True, height=250)
+                                     width="stretch", hide_index=True, height=250)
                         if st.button(f"Aplicar {len(cambian)} cambio(s)", type="primary", key="req_aplicar"):
                             barra = st.progress(0.0)
                             errores = []
@@ -279,7 +279,7 @@ with tab_req:
         st.markdown("#### Clases programadas en un escenario no permitido")
         if malos:
             st.error(f"{len(malos)} bloque(s) no cumplen. Muévelos desde Editar Clases.")
-            st.dataframe(pd.DataFrame(malos), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(malos), width="stretch", hide_index=True)
         else:
             st.success("Todas las clases vigentes están en un tipo de escenario permitido.")
 
@@ -291,4 +291,4 @@ with tab_req:
         if busca:
             tabla = [r for r in tabla if busca in str(r["Materia"]).upper() or busca in r["Clave"]]
         st.caption(f"{len(tabla)} materia(s)")
-        st.dataframe(pd.DataFrame(tabla), use_container_width=True, hide_index=True, height=350)
+        st.dataframe(pd.DataFrame(tabla), width="stretch", hide_index=True, height=350)

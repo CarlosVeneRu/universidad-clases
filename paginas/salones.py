@@ -88,7 +88,7 @@ def main():
     with col6:
         st.write("")
         st.write("")
-        buscar = st.button("🔍 Buscar", type="primary", use_container_width=True,
+        buscar = st.button("🔍 Buscar", type="primary", width="stretch",
                            key="btn_buscar_salones")
 
     # Toggle para incluir clases archivadas en el rango de fechas
@@ -175,7 +175,7 @@ def main():
         col_btn, _ = st.columns([1, 3])
         with col_btn:
             if st.button("🔎 Ver detalle del salón", type="primary",
-                         use_container_width=True, key=f"btn_ver_{salon_codigo}"):
+                         width="stretch", key=f"btn_ver_{salon_codigo}"):
                 st.session_state[detalle_key] = True
                 st.rerun()
         return  # No mostrar el resto hasta que active el botón
@@ -265,7 +265,7 @@ def main():
         })
 
     df_detalle = pd.DataFrame(filas)
-    st.dataframe(df_detalle, use_container_width=True, hide_index=True, height=300)
+    st.dataframe(df_detalle, width="stretch", hide_index=True, height=300)
 
     st.divider()
 
@@ -287,7 +287,7 @@ def main():
 
         st.dataframe(
             df_cuadricula,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=altura_calculada
         )

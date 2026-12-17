@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import streamlit as st
 
 from app.utils.queries import get_client
-from app.utils.prefectos import separar as separar_prefecto
+from app.utils.prefectos import separar as separar_prefecto, cargar_mapa as cargar_mapa_prefectos
 
 st.set_page_config(
     page_title="Gestor de Clases UVM",
@@ -101,10 +101,10 @@ def pantalla_login():
         with st.form("form_login", border=False):
             usuario = st.text_input("Usuario", key="login_usuario", placeholder="Tu usuario")
             password = st.text_input("Contraseña", type="password", key="login_password", placeholder="Tu contraseña")
-            entrar = st.form_submit_button("Entrar", type="primary", use_container_width=True)
+            entrar = st.form_submit_button("Entrar", type="primary", width="stretch")
 
         # Pista al navegador: es un login, no un registro (evita el popup de "crear contraseña")
-        st.components.v1.html(
+        st.html(
             """
             <script>
             const d = window.parent.document;
@@ -115,7 +115,7 @@ def pantalla_login():
             if (u) { u.setAttribute('autocomplete','username'); }
             </script>
             """,
-            height=0,
+            unsafe_allow_javascript=True,
         )
 
         if entrar:
@@ -132,6 +132,12 @@ def pantalla_login():
                     st.session_state["logged_in"] = True
                     st.session_state["usuario"] = u["usuario"]
                     nombre_limpio, edificios = separar_prefecto(u["nombre"])
+                    try:
+                        _mapa = cargar_mapa_prefectos(client)
+                    except Exception:
+                        _mapa = {}
+                    if u["usuario"] in _mapa:
+                        edificios = _mapa[u["usuario"]]
                     st.session_state["nombre"] = nombre_limpio
                     st.session_state["rol"] = "prefecto" if edificios is not None else u["rol"]
                     st.session_state["edificios"] = edificios or []
@@ -165,6 +171,7 @@ subir = st.Page("paginas/subir_excel.py", title="Subir Excel", icon="📥")
 editar = st.Page("paginas/editar_clases.py", title="Editar Clases", icon="✏️")
 agregar = st.Page("paginas/agregar_clase.py", title="Agregar Clase", icon="➕")
 agregar_esc = st.Page("paginas/agregar_escenario.py", title="Agregar Escenario", icon="🏫")
+reservar = st.Page("paginas/reservar_escenario.py", title="Reservar Escenario", icon="📅")
 gestionar = st.Page("paginas/archivar_eliminar.py", title="Archivar / Eliminar", icon="🗑️")
 bitacora = st.Page("paginas/bitacora.py", title="Bitácora de cambios", icon="📋")
 admin_cuentas = st.Page("paginas/administrar_usuarios.py", title="Administrar cuentas", icon="👤")
@@ -191,7 +198,7 @@ else:
 
     # Solo admin y moderador pueden modificar datos
     if rol in ("admin", "moderador"):
-        administracion = [editar, agregar, agregar_esc, gestionar]
+        administracion = [editar, agregar, agregar_esc, reservar, gestionar]
         if rol == "admin":
             administracion.append(subir)  # Subir Excel: solo admin
             administracion.append(admin_cuentas)  # Administrar cuentas: solo admin
@@ -204,7 +211,7 @@ else:
     with st.sidebar:
         st.divider()
         st.caption(f"👤 {st.session_state.get('nombre', '')} · rol: {rol}")
-        if st.button("🔒 Cerrar sesión", use_container_width=True):
+        if st.button("🔒 Cerrar sesión", width="stretch"):
             cerrar_sesion()
 
     pg.run()
@@ -213,7 +220,7 @@ else:
     # FIX: cerrar dropdown del data_editor al scrollear
     # (evita que el popup se quede flotando fuera de lugar)
     # ============================================
-    st.components.v1.html("""
+    st.html("""
     <script>
     (function() {
         const parentDoc = window.parent.document;
@@ -237,4 +244,4 @@ else:
         parentDoc.addEventListener('wheel', cerrarPopup, true);
     })();
     </script>
-    """, height=0)
+    """, unsafe_allow_javascript=True)

@@ -423,7 +423,7 @@ def main():
     altura_calc = 38 + (len(df) * 38) + 3
     altura_calc = min(altura_calc, 600)
     
-    st.dataframe(df, use_container_width=True, hide_index=True, height=altura_calc)
+    st.dataframe(df, width="stretch", hide_index=True, height=altura_calc)
     
     if ver_agrupado:
         agrupadas = sum(1 for g in grupos if g.get('es_agrupada'))

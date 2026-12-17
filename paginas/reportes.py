@@ -555,7 +555,7 @@ else:
         height=600 if medida == "Ambos" else 550,
         yaxis=dict(autorange='reversed')
     )
-    st.plotly_chart(fig_calor, use_container_width=True)
+    st.plotly_chart(fig_calor, width="stretch")
 
     for nombre, mat, unidad in (("clases", matriz, "clases simultáneas"), ("estudiantes", matriz_al, "estudiantes a la vez")):
         max_val = max((max(fila) for fila in mat), default=0)
@@ -610,7 +610,7 @@ else:
     )
     fig_salones.update_traces(textposition='outside')
     fig_salones.update_layout(height=500, showlegend=False, coloraxis_showscale=False)
-    st.plotly_chart(fig_salones, use_container_width=True)
+    st.plotly_chart(fig_salones, width="stretch")
 
     # Capacidad de cada salón frente al tamaño de sus clases
     st.markdown("#### 👥 Capacidad de los salones")
@@ -636,7 +636,7 @@ else:
     if excedidos:
         st.warning(f"⚠️ {excedidos} salón(es) tienen al menos una clase con más alumnos que su capacidad.")
     st.dataframe(cap_tabla.sort_values(['Alerta', 'Horas/semana'], ascending=[False, False]),
-                 use_container_width=True, hide_index=True)
+                 width="stretch", hide_index=True)
 
 st.divider()
 
@@ -667,7 +667,7 @@ else:
     )
     fig_maestros.update_traces(textposition='outside')
     fig_maestros.update_layout(height=500, coloraxis_showscale=False)
-    st.plotly_chart(fig_maestros, use_container_width=True)
+    st.plotly_chart(fig_maestros, width="stretch")
 
     # Advertencia: maestros que superan las 25 horas semanales
     sobrecargados = maestro_carga_full[maestro_carga_full['horas'] > 25].sort_values('horas', ascending=False)
@@ -678,6 +678,6 @@ else:
             df_sobrecargados = sobrecargados[['nombre', 'horas']].rename(
                 columns={'nombre': 'Maestro', 'horas': 'Horas/semana'}
             ).reset_index(drop=True)
-            st.dataframe(df_sobrecargados, use_container_width=True, hide_index=True)
+            st.dataframe(df_sobrecargados, width="stretch", hide_index=True)
     else:
         st.success("✅ Ningún maestro supera las 25 horas semanales.")

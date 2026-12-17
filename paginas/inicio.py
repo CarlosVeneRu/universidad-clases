@@ -282,7 +282,7 @@ def main():
 
             if num_reales > 0:
                 st.warning(f"🚨 {num_reales} choques reales de salones detectados")
-                if st.button("🔍 Ver detalle de choques", key="btn_choques", use_container_width=True):
+                if st.button("🔍 Ver detalle de choques", key="btn_choques", width="stretch"):
                     st.switch_page("paginas/choques.py")
             else:
                 st.success("✅ Sin choques reales de salones")

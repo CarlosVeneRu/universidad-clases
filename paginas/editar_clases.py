@@ -16,6 +16,7 @@ from app.utils.queries import get_client
 from app.utils.ui import encabezado
 from app.utils.bitacora import registrar
 from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_tipo_salon
+from app.utils.capacidades import completar_capacidades, problemas_capacidad
 
 DIAS = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"]
 
@@ -113,7 +114,7 @@ usuario_actual = st.session_state.get("usuario", "editor_web")
 @st.cache_data(ttl=300)
 def cargar_catalogos():
     maestros = client.table("maestros").select("clave, nombre_completo").order("nombre_completo").execute().data
-    salones = client.table("salones").select("codigo, tipo_uso_codigo").order("codigo").execute().data
+    salones = client.table("salones").select("codigo, capacidad, tipo_uso_codigo").order("codigo").execute().data
     materias = client.table("materias").select("id, descripcion").execute().data
     # Solo periodos con clases activas (los "concluidos" se ocultan aquí porque no hay nada que editar)
     periodos = (client.table("periodos_con_estado")
@@ -161,7 +162,7 @@ with col_f:
 with col_b:
     st.write("")
     st.write("")
-    if st.button("🔎 Buscar coincidencias", use_container_width=True, key="btn_buscar_edit"):
+    if st.button("🔎 Buscar coincidencias", width="stretch", key="btn_buscar_edit"):
         st.session_state["edit_filtro_aplicado"] = filtro_input.strip()
         st.rerun()
 
@@ -230,7 +231,7 @@ if not st.session_state.get(edit_key, False):
             f"{materias_dict.get(clase['materia_id'], clase['materia_id'])}")
     col_btn, _ = st.columns([1, 3])
     with col_btn:
-        if st.button("✏️ Editar Clase", type="primary", use_container_width=True, key=f"btn_edit_{crn}_{periodo_sel}"):
+        if st.button("✏️ Editar Clase", type="primary", width="stretch", key=f"btn_edit_{crn}_{periodo_sel}"):
             st.session_state[edit_key] = True
             st.rerun()
     st.stop()
@@ -256,7 +257,7 @@ with col1:
                            format_func=lambda c: "— Sin maestro —" if c is None else maestros_dict.get(c, str(c)),
                            key=f"maestro_{k}")
 with col2:
-    capacidad = st.number_input("Capacidad", min_value=0, value=int(clase.get("capacidad_materia") or 0), key=f"cap_{k}")
+    capacidad = st.number_input("Capacidad requerida (alumnos)", min_value=0, value=int(clase.get("capacidad_materia") or 0), key=f"cap_{k}")
 with col3:
     inscritos = st.number_input("Inscritos", min_value=0, value=int(clase.get("inscritos") or 0), key=f"ins_{k}")
 
@@ -289,7 +290,7 @@ for h in horarios:
 _opciones_horas = sorted(set(HORAS_OPCIONES) | _horas_extra)
 
 h_edit = st.data_editor(
-    df_h, num_rows="dynamic", use_container_width=True, key=f"hor_{k}",
+    df_h, num_rows="dynamic", width="stretch", key=f"hor_{k}",
     column_config={
         "Día": st.column_config.SelectboxColumn("Día", options=DIAS, required=True),
         "Inicio": st.column_config.SelectboxColumn("Inicio ⌄", options=_opciones_horas,
@@ -321,7 +322,7 @@ with st.expander("🔎 Ver disponibilidad de un salón (para saber qué horarios
                 if df_disp is not None and not df_disp.empty:
                     st.caption(f"Horario ocupado de {ver_salon} entre {fi.isoformat()} y {ff.isoformat()}. "
                                f"Las celdas con — están libres. (Incluye clases de cualquier periodo cuyas fechas se traslapen.)")
-                    st.dataframe(df_disp, use_container_width=True, hide_index=True,
+                    st.dataframe(df_disp, width="stretch", hide_index=True,
                                  height=38 + len(df_disp) * 38 + 3)
 
 # Vista tradicional (cuadrícula) del horario que estás editando
@@ -343,7 +344,7 @@ for _, row in h_edit.iterrows():
 if preview:
     df_grid, _ = construir_horario_cuadricula(preview, etiqueta_extra="salon")
     if df_grid is not None and not df_grid.empty:
-        st.dataframe(df_grid, use_container_width=True, hide_index=True,
+        st.dataframe(df_grid, width="stretch", hide_index=True,
                      height=38 + len(df_grid) * 38 + 3)
 else:
     st.caption("Sin horarios válidos que mostrar todavía.")
@@ -353,6 +354,8 @@ st.divider()
 # Tipo de escenario permitido por materia (catálogo SZATUSO)
 _requisitos = cargar_requisitos(client) or {}
 _codigos_por_salon = {s["codigo"]: codigos_de_salon(s.get("tipo_uso_codigo")) for s in salones}
+_capacidad_por_salon = {s["codigo"]: (int(s["capacidad"]) if s.get("capacidad") else None)
+                        for s in completar_capacidades(salones)}
 permitir_otro_tipo = False
 if st.session_state.get("rol") == "admin":
     permitir_otro_tipo = st.checkbox("Permitir un salón de tipo no autorizado para esta materia (excepción)",
@@ -386,6 +389,17 @@ if st.button("💾 Guardar cambios", type="primary"):
     if errores:
         for e in errores:
             st.error(f"❌ {e}")
+        st.stop()
+
+    # Revisar que el salón tenga lugar para la capacidad de la clase (sin excepciones)
+    if not capacidad and any(f.get("salon_codigo") and not f.get("es_virtual") for f in filas):
+        st.error("❌ Falta la capacidad requerida de la clase: escríbela para poder asignarle salón.")
+        st.stop()
+    malos_cap = problemas_capacidad(filas, capacidad, _capacidad_por_salon)
+    if malos_cap:
+        st.error("👥 No se guardó: el salón no tiene la capacidad requerida:")
+        for que, como in malos_cap:
+            st.markdown(f"- **{que}** → {como}")
         st.stop()
 
     # Revisar que el salón sea de un tipo permitido para la materia

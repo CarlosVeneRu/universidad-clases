@@ -288,7 +288,7 @@ def main():
             showlegend=False,
             xaxis=dict(type='category', tickangle=0)
         )
-        st.plotly_chart(fig_per, use_container_width=True)
+        st.plotly_chart(fig_per, width="stretch")
     
     with col_g2:
         st.subheader("🎓 Por nivel")
@@ -302,7 +302,7 @@ def main():
         )
         fig_niv.update_traces(textposition='inside', textinfo='label+value')
         fig_niv.update_layout(height=350, showlegend=True)
-        st.plotly_chart(fig_niv, use_container_width=True)
+        st.plotly_chart(fig_niv, width="stretch")
     
     st.divider()
     
@@ -328,7 +328,7 @@ def main():
             )
             fig_mat.update_traces(textposition='outside')
             fig_mat.update_layout(height=400, coloraxis_showscale=False)
-            st.plotly_chart(fig_mat, use_container_width=True)
+            st.plotly_chart(fig_mat, width="stretch")
         else:
             st.info("Sin datos suficientes")
     
@@ -351,7 +351,7 @@ def main():
             )
             fig_maes.update_traces(textposition='outside')
             fig_maes.update_layout(height=400, coloraxis_showscale=False)
-            st.plotly_chart(fig_maes, use_container_width=True)
+            st.plotly_chart(fig_maes, width="stretch")
         else:
             st.info("Sin datos suficientes")
     
@@ -373,7 +373,7 @@ def main():
     )
     fig_time.update_traces(line_color='#FF6B6B', fillcolor='rgba(255, 107, 107, 0.3)')
     fig_time.update_layout(height=300)
-    st.plotly_chart(fig_time, use_container_width=True)
+    st.plotly_chart(fig_time, width="stretch")
     
     st.divider()
     
@@ -417,7 +417,7 @@ def main():
     altura_calc = 38 + (len(df_display) * 38) + 3
     altura_calc = min(altura_calc, 600)
     
-    st.dataframe(df_display, use_container_width=True, hide_index=True, height=altura_calc)
+    st.dataframe(df_display, width="stretch", hide_index=True, height=altura_calc)
     
     # Botón de descarga
     csv = df_display.to_csv(index=False).encode('utf-8-sig')

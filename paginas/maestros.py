@@ -60,7 +60,7 @@ def main():
         st.write("")
         st.write("")
         if st.button("🔎 Mostrar coincidencias", type="primary",
-                     use_container_width=True, key="btn_buscar_maestros"):
+                     width="stretch", key="btn_buscar_maestros"):
             # Sin st.rerun() explícito: el botón ya lo dispara automáticamente
             st.session_state["maestro_busqueda_aplicada"] = st.session_state.get("maestro_busqueda_input", "").strip()
 
@@ -126,7 +126,7 @@ def main():
         col_btn, _ = st.columns([1, 3])
         with col_btn:
             if st.button("🔎 Ver detalle del Maestro", type="primary",
-                         use_container_width=True, key=f"btn_ver_maestro_{maestro_clave}"):
+                         width="stretch", key=f"btn_ver_maestro_{maestro_clave}"):
                 st.session_state[detalle_key] = True
                 st.rerun()
         return  # No mostrar el resto hasta que active el botón
@@ -278,7 +278,7 @@ def main():
     altura_calc = 38 + (len(df_detalle) * 38) + 3
     altura_calc = min(altura_calc, 500)
 
-    st.dataframe(df_detalle, use_container_width=True, hide_index=True, height=altura_calc)
+    st.dataframe(df_detalle, width="stretch", hide_index=True, height=altura_calc)
 
     if ver_agrupado:
         agrupadas = sum(1 for c in clases if c.get('es_agrupada'))
@@ -302,7 +302,7 @@ def main():
 
         st.dataframe(
             df_cuadricula,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=altura_grid
         )

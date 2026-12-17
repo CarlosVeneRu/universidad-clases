@@ -14,7 +14,8 @@ from app.utils.ui import encabezado
 from app.utils.bitacora import registrar
 from app.utils.ocupacion import edificio_de
 from app.utils.capacidades import cargar_capacidades_archivo
-from app.utils.prefectos import separar as separar_prefecto, componer as componer_prefecto, rol_efectivo, ROL_BD_PREFECTO
+from app.utils.prefectos import (separar as separar_prefecto, componer as componer_prefecto, rol_efectivo,
+                                 ROL_BD_PREFECTO, cargar_mapa, guardar as guardar_prefecto, tabla_disponible)
 
 
 # =========================================================================
@@ -53,10 +54,23 @@ def _edificios_disponibles():
     return sorted(eds)
 
 
+MAPA_PREFECTOS = cargar_mapa(client)
+TABLA_PREFECTOS = tabla_disponible(client)
+
+
 def _info(u):
     """(nombre limpio, rol efectivo, edificios) de un usuario de la base."""
     limpio, eds = separar_prefecto(u.get("nombre"))
-    return limpio, rol_efectivo(u), eds or []
+    if u.get("usuario") in MAPA_PREFECTOS:
+        eds = MAPA_PREFECTOS[u["usuario"]]
+    return limpio, rol_efectivo(u, MAPA_PREFECTOS), eds or []
+
+
+def _nombre_para_bd(nombre, rol, edificios):
+    """Con la tabla de prefectos, el nombre va limpio; sin ella, lleva la etiqueta de edificios."""
+    if rol == "prefecto" and not TABLA_PREFECTOS:
+        return componer_prefecto(nombre, edificios)
+    return separar_prefecto(nombre)[0]
 
 
 def _cargar_usuarios():
@@ -110,14 +124,14 @@ with col_contenido:
                     "Creado": (u.get("created_at") or "")[:10],
                 })
             df = pd.DataFrame(filas)
-            st.dataframe(df, use_container_width=True, hide_index=True, height=460)
+            st.dataframe(df, width="stretch", hide_index=True, height=460)
 
             # Métricas rápidas
             total = len(usuarios)
             admins = sum(1 for u in usuarios if u["rol"] == "admin" and u["activo"])
             moderadores = sum(1 for u in usuarios if u["rol"] == "moderador" and u["activo"])
-            viewers = sum(1 for u in usuarios if rol_efectivo(u) == "viewer" and u["activo"])
-            prefectos = sum(1 for u in usuarios if rol_efectivo(u) == "prefecto" and u["activo"])
+            viewers = sum(1 for u in usuarios if _info(u)[1] == "viewer" and u["activo"])
+            prefectos = sum(1 for u in usuarios if _info(u)[1] == "prefecto" and u["activo"])
             inactivos = sum(1 for u in usuarios if not u["activo"])
 
             col_m1, col_m2, col_m3, col_m4, col_m5, col_m6 = st.columns(6)
@@ -155,7 +169,7 @@ with col_contenido:
             nuevos_edificios = st.multiselect("Edificios a su cargo (solo para Prefecto)", _edificios_disponibles(),
                                               key="crear_edificios")
 
-            enviar = st.form_submit_button("➕ Crear usuario", type="primary", use_container_width=True)
+            enviar = st.form_submit_button("➕ Crear usuario", type="primary", width="stretch")
 
         if enviar:
             if not nuevo_usuario.strip() or not nuevo_nombre.strip():
@@ -169,10 +183,12 @@ with col_contenido:
                     es_pref = nuevo_rol == "prefecto"
                     nid = client.rpc("crear_usuario", {
                         "p_usuario": nuevo_usuario,
-                        "p_nombre": componer_prefecto(nuevo_nombre, nuevos_edificios) if es_pref else nuevo_nombre,
+                        "p_nombre": _nombre_para_bd(nuevo_nombre, nuevo_rol, nuevos_edificios),
                         "p_password": nuevo_password,
                         "p_rol": ROL_BD_PREFECTO if es_pref else nuevo_rol,
                     }).execute().data
+                    if es_pref:
+                        guardar_prefecto(client, nuevo_usuario.lower().strip(), nuevos_edificios)
                     registrar(client, "AGREGAR", "USUARIO", f"{nuevo_usuario.lower().strip()} ({nuevo_rol}"
                               + (f": {', '.join(nuevos_edificios)}" if nuevo_rol == "prefecto" else "") + ")")
                     st.success(f"✅ Usuario creado con ID {nid}: **{nuevo_usuario.lower().strip()}** ({ROL_LABELS[nuevo_rol]})")
@@ -231,7 +247,7 @@ with col_contenido:
                 nuevos_edificios = st.multiselect("Edificios a su cargo (solo para Prefecto)", _opc_eds,
                                                   default=eds_actuales, key=f"edit_eds_{u['id']}")
 
-                guardar = st.form_submit_button("💾 Guardar cambios", type="primary", use_container_width=True)
+                guardar = st.form_submit_button("💾 Guardar cambios", type="primary", width="stretch")
 
             if guardar and nuevo_rol == "prefecto" and not nuevos_edificios:
                 st.error("❌ Elige al menos un edificio para el prefecto.")
@@ -240,11 +256,12 @@ with col_contenido:
                     es_pref = nuevo_rol == "prefecto"
                     client.rpc("actualizar_usuario", {
                         "p_id": u["id"],
-                        "p_nombre": componer_prefecto(nuevo_nombre, nuevos_edificios) if es_pref else nuevo_nombre,
+                        "p_nombre": _nombre_para_bd(nuevo_nombre, nuevo_rol, nuevos_edificios),
                         "p_rol": ROL_BD_PREFECTO if es_pref else nuevo_rol,
                         "p_activo": nuevo_activo,
                         "p_usuario_actual": USUARIO_ACTUAL,
                     }).execute()
+                    guardar_prefecto(client, u["usuario"], nuevos_edificios if es_pref else None)
                     registrar(client, "MODIFICAR", "USUARIO",
                               f"{u['usuario']}: nombre={nuevo_nombre}, rol={nuevo_rol}, activo={nuevo_activo}"
                               + (f", edificios={', '.join(nuevos_edificios)}" if nuevo_rol == "prefecto" else ""))
@@ -277,7 +294,7 @@ with col_contenido:
                                           placeholder="Mínimo 6 caracteres", key="pw_new")
                 confirmar_pw = st.text_input("Confirma la contraseña", type="password", key="pw_conf")
                 cambiar = st.form_submit_button("🔑 Cambiar contraseña",
-                                                 type="primary", use_container_width=True)
+                                                 type="primary", width="stretch")
 
             if cambiar:
                 if len(nueva_pw) < 6:

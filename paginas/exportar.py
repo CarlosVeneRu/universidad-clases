@@ -396,7 +396,7 @@ st.info(
     "pero con los datos actuales del sistema (incluyendo cualquier cambio manual que se haya hecho)."
 )
 
-if st.button("🔨 Generar Excel del sistema", type="primary", use_container_width=True):
+if st.button("🔨 Generar Excel del sistema", type="primary", width="stretch"):
     with st.spinner("Generando Excel... esto puede tardar unos segundos"):
         df = generar_excel(incluir_archivadas=incluir_archivadas)
 
@@ -413,7 +413,7 @@ if st.button("🔨 Generar Excel del sistema", type="primary", use_container_wid
                 st.success(f"✅ Excel generado con **{total} clases**")
 
             with st.expander("👁️ Previsualizar datos (primeras 20 filas)"):
-                st.dataframe(df.head(20), use_container_width=True, hide_index=True)
+                st.dataframe(df.head(20), width="stretch", hide_index=True)
 
             # Generar archivo
             excel_bytes = df_a_excel_bytes(df, periodo_sel)
@@ -429,7 +429,7 @@ if st.button("🔨 Generar Excel del sistema", type="primary", use_container_wid
                 file_name=nombre_archivo,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 type="primary",
-                use_container_width=True
+                width="stretch"
             )
 
             st.caption(

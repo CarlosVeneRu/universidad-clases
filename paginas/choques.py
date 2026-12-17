@@ -382,7 +382,7 @@ def main():
                     fila[dia_corto] = "•" if algo else ""
             filas_grid.append(fila)
         df_grid = pd.DataFrame(filas_grid)
-        st.dataframe(df_grid, use_container_width=True, hide_index=True,
+        st.dataframe(df_grid, width="stretch", hide_index=True,
                      height=min(38 + (len(df_grid) * 38) + 3, 500))
 
     def dibujar_conflicto(conf, numero):
