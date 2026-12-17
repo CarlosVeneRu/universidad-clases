@@ -16,6 +16,7 @@ import streamlit as st
 
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.capacidades import completar_capacidades
 from app.utils.ocupacion import (
     DIAS_SEMANA, DIAS_CORTOS, TURNOS, UMBRAL_SATURADO, UMBRAL_SUBUTILIZADO, SQL_REQUISITO,
     cargar_horarios_en_fecha, calcular_ocupacion, edificio_de, intervalo,
@@ -41,7 +42,8 @@ def horarios_en(fecha_iso):
     return cargar_horarios_en_fecha(client, date.fromisoformat(fecha_iso))
 
 
-salones = cargar_salones()
+salones = completar_capacidades(cargar_salones())
+capacidad_por_salon = {x["codigo"]: x.get("capacidad") for x in salones}
 codigos_por_salon = {s["codigo"]: codigos_de_salon(s.get("tipo_uso_codigo")) for s in salones}
 codigos_campus = set().union(*codigos_por_salon.values()) if codigos_por_salon else set()
 edificios = sorted({edificio_de(s["codigo"]) for s in salones})
@@ -85,8 +87,10 @@ with tab_rep:
         if estado_sel:
             df = df[df["Estado"].isin(estado_sel)]
 
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Salones", len(df))
+        m5.metric("Capacidad total (lugares)", f"{int(pd.to_numeric(df['Capacidad'], errors='coerce').fillna(0).sum()):,}",
+                  help="Suma de la capacidad de los salones filtrados (reporte integral de Banner o la base).")
         m2.metric("Ocupación promedio", f"{round(df['% Ocupación'].mean()) if len(df) else 0}%")
         m3.metric("Saturados", int((df["Estado"] == "🔴 Saturado").sum()),
                   help=f"{UMBRAL_SATURADO}% o más de las horas disponibles")
@@ -98,6 +102,8 @@ with tab_rep:
         cols_turno = [f"% {t}" for t in TURNOS]
         por_ed = df.groupby("Edificio")[cols_turno + ["% Ocupación"]].mean().round().astype(int).reset_index()
         por_ed.insert(1, "Salones", df.groupby("Edificio").size().values)
+        por_ed.insert(2, "Capacidad total", pd.to_numeric(df["Capacidad"], errors="coerce").fillna(0)
+                      .groupby(df["Edificio"]).sum().astype(int).values)
         largo = por_ed.melt(id_vars=["Edificio"], value_vars=cols_turno, var_name="Turno", value_name="%")
         largo["Turno"] = largo["Turno"].str.replace("% ", "", regex=False)
         fig = px.bar(largo, x="Edificio", y="%", color="Turno", barmode="group", text="%",
@@ -159,11 +165,12 @@ with tab_vista:
                     grid[h["salon_codigo"]][i] = f"⚠️ {celda} ║ {texto}" if celda else texto
 
         tabla = pd.DataFrame(grid, index=[f"{b // 60:02d}:{b % 60:02d}" for b in bloques])
+        tabla.columns = [f"{c} ({capacidad_por_salon.get(c) or 's/c'})" for c in tabla.columns]
         tabla = tabla.replace("", "—")
         ocupadas = (tabla != "—").sum().sum()
         st.caption(f"Edificio **{ed}** · {DIAS_CORTOS[dia]} · {len(salones_ed)} salones · "
                    f"{round(100 * ocupadas / tabla.size) if tabla.size else 0}% de los bloques ocupados. "
-                   "Las celdas con — están libres; ⚠️ marca un empalme.")
+                   "Entre paréntesis, la capacidad de cada salón. Las celdas con — están libres; ⚠️ marca un empalme.")
 
         def _color(v):
             if v == "—":

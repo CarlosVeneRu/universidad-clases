@@ -15,6 +15,8 @@ import plotly.graph_objects as go
 
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
+from app.utils.capacidades import completar_capacidades
+from app.utils.ocupacion import edificio_de
 
 encabezado(
     "Reportes y análisis",
@@ -541,6 +543,16 @@ else:
 st.divider()
 
 
+@st.cache_data(ttl=300)
+def cargar_capacidad_salones():
+    """{codigo: capacidad} (base de datos o, si no tiene, reporte integral de Banner)."""
+    try:
+        sal = get_client().table("salones").select("codigo, capacidad").execute().data or []
+    except Exception:
+        sal = []
+    return {x["codigo"]: x.get("capacidad") for x in completar_capacidades(sal) if x.get("capacidad")}
+
+
 # ============================================
 # REPORTE 2: TOP SALONES MÁS USADOS
 # ============================================
@@ -556,15 +568,45 @@ else:
     salon_uso = salon_uso.sort_values('horas', ascending=True).tail(15)
     salon_uso['horas'] = salon_uso['horas'].round(1)
 
+    _caps = cargar_capacidad_salones()
+    salon_uso['capacidad'] = salon_uso['salon_codigo'].map(_caps)
+    salon_uso['etiqueta'] = salon_uso.apply(
+        lambda r: f"{r['salon_codigo']} ({int(r['capacidad']) if pd.notna(r['capacidad']) else 's/c'})", axis=1)
     fig_salones = px.bar(
-        salon_uso, x='horas', y='salon_codigo', orientation='h',
-        labels={'horas': 'Horas/semana', 'salon_codigo': 'Salón'},
+        salon_uso, x='horas', y='etiqueta', orientation='h', hover_data={'capacidad': True},
+        labels={'horas': 'Horas/semana', 'etiqueta': 'Salón (capacidad)', 'capacidad': 'Capacidad'},
         title=f"Salones con mayor uso ({titulo_filtro} · {etiqueta_modo})",
         text='horas', color='horas', color_continuous_scale=['#F3C9CB', '#D7282F']
     )
     fig_salones.update_traces(textposition='outside')
     fig_salones.update_layout(height=500, showlegend=False, coloraxis_showscale=False)
     st.plotly_chart(fig_salones, use_container_width=True)
+
+    # Capacidad de cada salón frente al tamaño de sus clases
+    st.markdown("#### 👥 Capacidad de los salones")
+    _h = df_horarios_filt[df_horarios_filt['salon_codigo'].notna()][['crn', 'periodo_id', 'salon_codigo', 'horas']]
+    _c = df_clases_filt[['crn', 'periodo_id', 'inscritos', 'capacidad_materia']].drop_duplicates(['crn', 'periodo_id'])
+    _m = _h.merge(_c, on=['crn', 'periodo_id'], how='left')
+    _m['tam_clase'] = _m[['inscritos', 'capacidad_materia']].apply(pd.to_numeric, errors='coerce').max(axis=1)
+    cap_tabla = _m.groupby('salon_codigo').agg(
+        horas=('horas', 'sum'),
+        clases=('crn', 'nunique'),
+        mayor_clase=('tam_clase', 'max'),
+    ).reset_index()
+    cap_tabla.insert(1, 'Edificio', cap_tabla['salon_codigo'].map(edificio_de))
+    cap_tabla.insert(2, 'Capacidad', cap_tabla['salon_codigo'].map(_caps))
+    cap_tabla['horas'] = cap_tabla['horas'].round(1)
+    cap_tabla['Alerta'] = cap_tabla.apply(
+        lambda r: "⚠️ Clase más grande que el salón" if pd.notna(r['Capacidad']) and pd.notna(r['mayor_clase'])
+        and r['mayor_clase'] > r['Capacidad'] else ("Sin capacidad registrada" if pd.isna(r['Capacidad']) else ""),
+        axis=1)
+    cap_tabla = cap_tabla.rename(columns={'salon_codigo': 'Salón', 'horas': 'Horas/semana', 'clases': 'Clases',
+                                          'mayor_clase': 'Clase más grande (inscritos o capacidad requerida)'})
+    excedidos = int((cap_tabla['Alerta'] == "⚠️ Clase más grande que el salón").sum())
+    if excedidos:
+        st.warning(f"⚠️ {excedidos} salón(es) tienen al menos una clase con más alumnos que su capacidad.")
+    st.dataframe(cap_tabla.sort_values(['Alerta', 'Horas/semana'], ascending=[False, False]),
+                 use_container_width=True, hide_index=True)
 
 st.divider()
 
