@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import streamlit as st
 
 from app.utils.queries import get_client
+from app.utils.prefectos import separar as separar_prefecto
 
 st.set_page_config(
     page_title="Gestor de Clases UVM",
@@ -130,8 +131,10 @@ def pantalla_login():
                     u = res[0]
                     st.session_state["logged_in"] = True
                     st.session_state["usuario"] = u["usuario"]
-                    st.session_state["nombre"] = u["nombre"]
-                    st.session_state["rol"] = u["rol"]
+                    nombre_limpio, edificios = separar_prefecto(u["nombre"])
+                    st.session_state["nombre"] = nombre_limpio
+                    st.session_state["rol"] = "prefecto" if edificios is not None else u["rol"]
+                    st.session_state["edificios"] = edificios or []
                     st.rerun()
                 else:
                     st.error("Usuario o contraseña incorrectos.")
@@ -140,7 +143,7 @@ def pantalla_login():
 
 
 def cerrar_sesion():
-    for k in ["logged_in", "usuario", "nombre", "rol"]:
+    for k in ["logged_in", "usuario", "nombre", "rol", "edificios"]:
         st.session_state.pop(k, None)
     st.rerun()
 
@@ -156,6 +159,7 @@ materias = st.Page("paginas/materias.py", title="Materias", icon="📚")
 choques = st.Page("paginas/choques.py", title="Choques", icon="🚨")
 reportes = st.Page("paginas/reportes.py", title="Reportes", icon="📊")
 ocupacion = st.Page("paginas/ocupacion_escenarios.py", title="Ocupación de escenarios", icon="🏫")
+apertura = st.Page("paginas/apertura_escenarios.py", title="Apertura de escenarios (prefectos)", icon="🔑")
 exportar = st.Page("paginas/exportar.py", title="Exportar Datos", icon="📤")
 subir = st.Page("paginas/subir_excel.py", title="Subir Excel", icon="📥")
 editar = st.Page("paginas/editar_clases.py", title="Editar Clases", icon="✏️")
@@ -174,12 +178,16 @@ if not st.session_state.get("logged_in"):
 else:
     rol = st.session_state.get("rol", "viewer")
 
-    # Estas secciones las ven TODOS los roles
-    menu = {
-        "Principal": [inicio, buscar, maestros, salones],
-        "Reportes": [reportes, ocupacion, exportar],
-        "Alertas": [choques],
-    }
+    # Prefecto: solo ve el módulo de apertura de escenarios
+    if rol == "prefecto":
+        menu = {"Prefectura": [apertura]}
+    # Estas secciones las ven TODOS los demás roles
+    else:
+        menu = {
+            "Principal": [inicio, buscar, maestros, salones, apertura],
+            "Reportes": [reportes, ocupacion, exportar],
+            "Alertas": [choques],
+        }
 
     # Solo admin y moderador pueden modificar datos
     if rol in ("admin", "moderador"):
