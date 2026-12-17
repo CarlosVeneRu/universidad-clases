@@ -490,12 +490,23 @@ else:
 
     bloques = list(range(7, 22))
 
-    matriz = []
+    # Alumnos por clase: inscritos; si no hay, la capacidad requerida
+    _al = df_clases_filt[['crn', 'periodo_id', 'inscritos', 'capacidad_materia']].drop_duplicates(['crn', 'periodo_id']).copy()
+    _ins = pd.to_numeric(_al['inscritos'], errors='coerce').fillna(0)
+    _cap = pd.to_numeric(_al['capacidad_materia'], errors='coerce').fillna(0)
+    _al['alumnos'] = _ins.where(_ins > 0, _cap)
+    alumnos_por_clase = {(r.crn, r.periodo_id): int(r.alumnos) for r in _al.itertuples()}
+
+    medida = st.radio("Mostrar en el mapa", ["Clases", "Estudiantes", "Ambos"], horizontal=True, key="rep_calor_medida",
+                      help="Estudiantes = suma de inscritos de las clases en ese horario "
+                           "(si una clase aún no tiene inscritos, se usa su capacidad requerida).")
+
+    matriz, matriz_al = [], []
     for hora in bloques:
-        fila = []
+        fila, fila_al = [], []
         for dia in DIAS_ORDEN:
             horarios_dia = df_horarios_filt[df_horarios_filt['dia_semana'] == dia]
-            count = 0
+            count, alumnos, vistos = 0, 0, set()
             for _, h in horarios_dia.iterrows():
                 try:
                     ini = int(str(h['hora_inicio']).split(':')[0])
@@ -505,36 +516,55 @@ else:
                     fin = fin_h + (1 if fin_m >= 30 else 0)
                     if ini <= hora < fin:
                         count += 1
+                        clave = (h['crn'], h['periodo_id'])
+                        if clave not in vistos:  # una clase en dos salones a la vez cuenta una vez
+                            vistos.add(clave)
+                            alumnos += alumnos_por_clase.get(clave, 0)
                 except Exception:
                     pass
             fila.append(count)
+            fila_al.append(alumnos)
         matriz.append(fila)
+        matriz_al.append(fila_al)
+
+    if medida == "Clases":
+        z, texto, titulo_barra = matriz, [[str(v) for v in f] for f in matriz], "Clases<br>activas"
+    elif medida == "Estudiantes":
+        z, texto, titulo_barra = matriz_al, [[f"{v:,}" for v in f] for f in matriz_al], "Estudiantes"
+    else:
+        z = matriz_al
+        texto = [[f"{c} cl<br>{a:,} est" for c, a in zip(fc, fa)] for fc, fa in zip(matriz, matriz_al)]
+        titulo_barra = "Estudiantes"
 
     fig_calor = go.Figure(data=go.Heatmap(
-        z=matriz,
+        z=z,
         x=DIAS_LABEL,
         y=[f"{h:02d}:00" for h in bloques],
         colorscale=[[0, '#FFFFFF'], [0.5, '#EB9397'], [1, '#D7282F']],
-        text=matriz,
+        text=texto,
         texttemplate="%{text}",
-        textfont={"size": 11},
-        colorbar=dict(title="Clases<br>activas")
+        textfont={"size": 10 if medida == "Ambos" else 11},
+        customdata=[[[c, a] for c, a in zip(fc, fa)] for fc, fa in zip(matriz, matriz_al)],
+        hovertemplate="%{x} %{y}<br>Clases: %{customdata[0]}<br>Estudiantes: %{customdata[1]:,}<extra></extra>",
+        colorbar=dict(title=titulo_barra)
     ))
     fig_calor.update_layout(
         title=f"Demanda horaria ({titulo_filtro} · {etiqueta_modo})",
         xaxis_title="Día de la semana",
         yaxis_title="Hora",
-        height=550,
+        height=600 if medida == "Ambos" else 550,
         yaxis=dict(autorange='reversed')
     )
     st.plotly_chart(fig_calor, use_container_width=True)
 
-    max_val = max((max(fila) for fila in matriz), default=0)
-    if max_val > 0:
+    for nombre, mat, unidad in (("clases", matriz, "clases simultáneas"), ("estudiantes", matriz_al, "estudiantes a la vez")):
+        max_val = max((max(fila) for fila in mat), default=0)
+        if max_val <= 0:
+            continue
         for i, hora in enumerate(bloques):
             for j, dia in enumerate(DIAS_LABEL):
-                if matriz[i][j] == max_val:
-                    st.caption(f"📌 **Hora pico:** {dia} a las {hora:02d}:00 con {max_val} clases simultáneas")
+                if mat[i][j] == max_val:
+                    st.caption(f"📌 **Hora pico de {nombre}:** {dia} a las {hora:02d}:00 con {max_val:,} {unidad}")
                     break
             else:
                 continue
