@@ -12,6 +12,9 @@ import pandas as pd
 from app.utils.queries import get_client
 from app.utils.ui import encabezado
 from app.utils.bitacora import registrar
+from app.utils.ocupacion import edificio_de
+from app.utils.capacidades import cargar_capacidades_archivo
+from app.utils.prefectos import separar as separar_prefecto, componer as componer_prefecto, rol_efectivo, ROL_BD_PREFECTO
 
 
 # =========================================================================
@@ -27,12 +30,33 @@ encabezado("Administrar cuentas", "Gestión de usuarios del sistema", "👤")
 client = get_client()
 USUARIO_ACTUAL = st.session_state.get("usuario", "")
 
-ROLES = ["admin", "moderador", "viewer"]
+ROLES = ["admin", "moderador", "viewer", "prefecto"]
 ROL_LABELS = {
     "admin": "🛡️ Administrador",
     "moderador": "✏️ Moderador",
     "viewer": "👁️ Solo lectura",
+    "prefecto": "🔑 Prefecto",
 }
+
+
+@st.cache_data(ttl=600)
+def _edificios_disponibles():
+    """Edificios que existen (letra del código de salón: 11-J001 -> J)."""
+    eds = set()
+    try:
+        for s_ in client.table("salones").select("codigo").execute().data or []:
+            eds.add(edificio_de(s_["codigo"]))
+    except Exception:
+        pass
+    eds |= {edificio_de(c) for c in cargar_capacidades_archivo()}
+    eds.discard("Otros")
+    return sorted(eds)
+
+
+def _info(u):
+    """(nombre limpio, rol efectivo, edificios) de un usuario de la base."""
+    limpio, eds = separar_prefecto(u.get("nombre"))
+    return limpio, rol_efectivo(u), eds or []
 
 
 def _cargar_usuarios():
@@ -75,11 +99,13 @@ with col_contenido:
         else:
             filas = []
             for u in usuarios:
+                _nom, _rol, _eds = _info(u)
                 filas.append({
                     "ID": u["id"],
                     "Usuario": u["usuario"],
-                    "Nombre": u["nombre"],
-                    "Rol": ROL_LABELS.get(u["rol"], u["rol"]),
+                    "Nombre": _nom,
+                    "Rol": ROL_LABELS.get(_rol, _rol),
+                    "Edificios": ", ".join(_eds) if _rol == "prefecto" else "",
                     "Estado": "✅ Activo" if u["activo"] else "❌ Inactivo",
                     "Creado": (u.get("created_at") or "")[:10],
                 })
@@ -90,10 +116,11 @@ with col_contenido:
             total = len(usuarios)
             admins = sum(1 for u in usuarios if u["rol"] == "admin" and u["activo"])
             moderadores = sum(1 for u in usuarios if u["rol"] == "moderador" and u["activo"])
-            viewers = sum(1 for u in usuarios if u["rol"] == "viewer" and u["activo"])
+            viewers = sum(1 for u in usuarios if rol_efectivo(u) == "viewer" and u["activo"])
+            prefectos = sum(1 for u in usuarios if rol_efectivo(u) == "prefecto" and u["activo"])
             inactivos = sum(1 for u in usuarios if not u["activo"])
 
-            col_m1, col_m2, col_m3, col_m4, col_m5 = st.columns(5)
+            col_m1, col_m2, col_m3, col_m4, col_m5, col_m6 = st.columns(6)
             with col_m1:
                 st.metric("Total", total)
             with col_m2:
@@ -103,6 +130,8 @@ with col_contenido:
             with col_m4:
                 st.metric("👁️ Viewers activos", viewers)
             with col_m5:
+                st.metric("🔑 Prefectos activos", prefectos)
+            with col_m6:
                 st.metric("❌ Inactivos", inactivos)
 
 
@@ -123,6 +152,8 @@ with col_contenido:
                                                 placeholder="Mínimo 6 caracteres", key="crear_pw")
                 nuevo_rol = st.selectbox("Rol", ROLES,
                                           format_func=lambda r: ROL_LABELS[r], key="crear_rol")
+            nuevos_edificios = st.multiselect("Edificios a su cargo (solo para Prefecto)", _edificios_disponibles(),
+                                              key="crear_edificios")
 
             enviar = st.form_submit_button("➕ Crear usuario", type="primary", use_container_width=True)
 
@@ -131,15 +162,19 @@ with col_contenido:
                 st.error("❌ Escribe el usuario y el nombre.")
             elif len(nuevo_password) < 6:
                 st.error("❌ La contraseña debe tener al menos 6 caracteres.")
+            elif nuevo_rol == "prefecto" and not nuevos_edificios:
+                st.error("❌ Elige al menos un edificio para el prefecto.")
             else:
                 try:
+                    es_pref = nuevo_rol == "prefecto"
                     nid = client.rpc("crear_usuario", {
                         "p_usuario": nuevo_usuario,
-                        "p_nombre": nuevo_nombre,
+                        "p_nombre": componer_prefecto(nuevo_nombre, nuevos_edificios) if es_pref else nuevo_nombre,
                         "p_password": nuevo_password,
-                        "p_rol": nuevo_rol,
+                        "p_rol": ROL_BD_PREFECTO if es_pref else nuevo_rol,
                     }).execute().data
-                    registrar(client, "AGREGAR", "USUARIO", f"{nuevo_usuario.lower().strip()} ({nuevo_rol})")
+                    registrar(client, "AGREGAR", "USUARIO", f"{nuevo_usuario.lower().strip()} ({nuevo_rol}"
+                              + (f": {', '.join(nuevos_edificios)}" if nuevo_rol == "prefecto" else "") + ")")
                     st.success(f"✅ Usuario creado con ID {nid}: **{nuevo_usuario.lower().strip()}** ({ROL_LABELS[nuevo_rol]})")
                 except Exception as e:
                     st.error(f"❌ No se pudo crear: {str(e)[:200]}")
@@ -155,11 +190,12 @@ with col_contenido:
         if not usuarios:
             st.info("No hay usuarios registrados.")
         else:
-            opciones = [f"{u['usuario']} · {u['nombre']} · {ROL_LABELS.get(u['rol'], u['rol'])}"
+            opciones = [f"{u['usuario']} · {_info(u)[0]} · {ROL_LABELS.get(_info(u)[1], _info(u)[1])}"
                         for u in usuarios]
             idx = st.selectbox("Elige el usuario a editar", range(len(opciones)),
                                format_func=lambda i: opciones[i], key="edit_usu_sel")
             u = usuarios[idx]
+            nombre_limpio, rol_actual, eds_actuales = _info(u)
 
             es_yo = (u["usuario"] == USUARIO_ACTUAL)
             if es_yo:
@@ -169,15 +205,15 @@ with col_contenido:
             with st.form(f"form_editar_usuario_{u['id']}"):
                 col_a, col_b = st.columns(2)
                 with col_a:
-                    nuevo_nombre = st.text_input("Nombre completo", value=u["nombre"], key=f"edit_nom_{u['id']}")
+                    nuevo_nombre = st.text_input("Nombre completo", value=nombre_limpio, key=f"edit_nom_{u['id']}")
                     if es_yo:
-                        st.selectbox("Rol", [u["rol"]],
+                        st.selectbox("Rol", [rol_actual],
                                      format_func=lambda r: ROL_LABELS.get(r, r),
                                      disabled=True, key=f"edit_rol_ro_{u['id']}")
-                        nuevo_rol = u["rol"]
+                        nuevo_rol = rol_actual
                     else:
                         nuevo_rol = st.selectbox("Rol", ROLES,
-                                                  index=ROLES.index(u["rol"]) if u["rol"] in ROLES else 0,
+                                                  index=ROLES.index(rol_actual) if rol_actual in ROLES else 0,
                                                   format_func=lambda r: ROL_LABELS[r], key=f"edit_rol_{u['id']}")
                 with col_b:
                     st.text_input("Usuario (no editable)", value=u["usuario"], disabled=True, key=f"edit_usuario_ro_{u['id']}")
@@ -191,19 +227,27 @@ with col_contenido:
                     else:
                         nuevo_activo = st.checkbox("Activo", value=u["activo"], key=f"edit_act_{u['id']}")
 
+                _opc_eds = sorted(set(_edificios_disponibles()) | set(eds_actuales))
+                nuevos_edificios = st.multiselect("Edificios a su cargo (solo para Prefecto)", _opc_eds,
+                                                  default=eds_actuales, key=f"edit_eds_{u['id']}")
+
                 guardar = st.form_submit_button("💾 Guardar cambios", type="primary", use_container_width=True)
 
-            if guardar:
+            if guardar and nuevo_rol == "prefecto" and not nuevos_edificios:
+                st.error("❌ Elige al menos un edificio para el prefecto.")
+            elif guardar:
                 try:
+                    es_pref = nuevo_rol == "prefecto"
                     client.rpc("actualizar_usuario", {
                         "p_id": u["id"],
-                        "p_nombre": nuevo_nombre,
-                        "p_rol": nuevo_rol,
+                        "p_nombre": componer_prefecto(nuevo_nombre, nuevos_edificios) if es_pref else nuevo_nombre,
+                        "p_rol": ROL_BD_PREFECTO if es_pref else nuevo_rol,
                         "p_activo": nuevo_activo,
                         "p_usuario_actual": USUARIO_ACTUAL,
                     }).execute()
                     registrar(client, "MODIFICAR", "USUARIO",
-                              f"{u['usuario']}: nombre={nuevo_nombre}, rol={nuevo_rol}, activo={nuevo_activo}")
+                              f"{u['usuario']}: nombre={nuevo_nombre}, rol={nuevo_rol}, activo={nuevo_activo}"
+                              + (f", edificios={', '.join(nuevos_edificios)}" if nuevo_rol == "prefecto" else ""))
                     st.success(f"✅ Usuario **{u['usuario']}** actualizado.")
                     st.rerun()
                 except Exception as e:
@@ -220,13 +264,13 @@ with col_contenido:
         if not usuarios:
             st.info("No hay usuarios registrados.")
         else:
-            opciones = [f"{u['usuario']} · {u['nombre']} · {ROL_LABELS.get(u['rol'], u['rol'])}"
+            opciones = [f"{u['usuario']} · {_info(u)[0]} · {ROL_LABELS.get(_info(u)[1], _info(u)[1])}"
                         for u in usuarios]
             idx = st.selectbox("Elige el usuario", range(len(opciones)),
                                format_func=lambda i: opciones[i], key="pw_usu_sel")
             u = usuarios[idx]
 
-            st.info(f"Vas a cambiar la contraseña de **{u['usuario']}** ({u['nombre']}).")
+            st.info(f"Vas a cambiar la contraseña de **{u['usuario']}** ({_info(u)[0]}).")
 
             with st.form("form_password"):
                 nueva_pw = st.text_input("Nueva contraseña", type="password",
@@ -267,13 +311,13 @@ with col_contenido:
         if not usuarios_elim:
             st.info("No hay usuarios eliminables (aparte del tuyo).")
         else:
-            opciones = [f"{u['usuario']} · {u['nombre']} · {ROL_LABELS.get(u['rol'], u['rol'])}"
+            opciones = [f"{u['usuario']} · {_info(u)[0]} · {ROL_LABELS.get(_info(u)[1], _info(u)[1])}"
                         for u in usuarios_elim]
             idx = st.selectbox("Elige el usuario a eliminar", range(len(opciones)),
                                format_func=lambda i: opciones[i], key="del_usu_sel")
             u = usuarios_elim[idx]
 
-            st.error(f"⚠️ Vas a eliminar **permanentemente** al usuario **{u['usuario']}** ({u['nombre']}).")
+            st.error(f"⚠️ Vas a eliminar **permanentemente** al usuario **{u['usuario']}** ({_info(u)[0]}).")
 
             confirmo = st.checkbox(
                 f"✓ Confirmo que quiero eliminar permanentemente al usuario **{u['usuario']}**.",

@@ -20,6 +20,7 @@ from app.utils.bitacora import registrar
 from app.utils.ocupacion import cargar_requisitos, codigos_de_salon, problemas_tipo_salon
 from app.utils.horarios import construir_horario_cuadricula
 from app.utils.escenarios import formulario_salon_nuevo
+from app.utils.capacidades import completar_capacidades, problemas_capacidad
 
 # Tipo de alta de la clase. Solo "Nueva materia" exige CRN.
 TIPO_NUEVA_MATERIA = "Nueva materia"
@@ -246,6 +247,8 @@ def cargar_catalogos():
 
 
 maestros, salones, materias, periodos, carreras = cargar_catalogos()
+salones = completar_capacidades(salones)
+capacidad_por_salon = {s["codigo"]: (int(s["capacidad"]) if s.get("capacidad") else None) for s in salones}
 maestros_dict = {m["clave"]: m["nombre_completo"] for m in maestros}
 materias_dict = {m["id"]: m["descripcion"] for m in materias}
 materias_semanas = {m["id"]: m.get("semanas_curso") for m in materias}
@@ -485,9 +488,10 @@ with col4:
 with col5:
     grupo = st.text_input("Grupo (opcional, si lo dejas vacío se genera solo)", key="ag_grupo")
 with col6:
-    st.caption("💡 Status, capacidad e inscritos se establecen automáticamente.")
-    # Valores por defecto: status se calcula al insertar según fechas
-    capacidad = 0
+    capacidad = st.number_input("Capacidad requerida (alumnos) *", min_value=1, step=1, value=None,
+                                placeholder="Ej. 30", key="ag_capacidad",
+                                help="No se podrá asignar un salón con menos lugares que este número.")
+    st.caption("💡 Status e inscritos se establecen automáticamente.")
     inscritos = 0
 
 es_reposicion = tipo_alta == TIPO_REPOSICION
@@ -541,7 +545,9 @@ h_edit = st.data_editor(
                                                     help="Doble click para abrir el menú de horas (cada 30 min)"),
         "Fin": st.column_config.SelectboxColumn("Fin ⌄", options=HORAS_OPCIONES,
                                                  help="Doble click para abrir el menú de horas (cada 30 min)"),
-        "Salón": st.column_config.SelectboxColumn("Salón", options=salon_opciones),
+        "Salón": st.column_config.SelectboxColumn(
+            "Salón", options=salon_opciones,
+            help="Abajo verás la capacidad y la disponibilidad del salón elegido."),
         "Virtual": st.column_config.CheckboxColumn("Virtual"),
     },
 )
@@ -580,7 +586,10 @@ for _, _row in h_edit.iterrows():
     if _s and not _check(_row.get("Virtual")) and _s not in salones_en_tabla:
         salones_en_tabla.append(_s)
 for _s in salones_en_tabla:
-    st.markdown(f"**🔎 Disponibilidad de {_s}**")
+    _cap_s = capacidad_por_salon.get(_s)
+    st.markdown(f"**🔎 Disponibilidad de {_s}** · capacidad: {_cap_s if _cap_s else 'sin registrar'}")
+    if capacidad and _cap_s and _cap_s < int(capacidad):
+        st.error(f"⛔ {_s} tiene {_cap_s} lugares y la clase requiere {int(capacidad)}. Elige otro salón.")
     mostrar_disponibilidad(_s)
 
 with st.expander("🔎 Ver disponibilidad de otro salón (para saber qué horarios están libres)"):
@@ -651,6 +660,8 @@ if st.button("➕ Crear clase", type="primary"):
     if crn and client.table("clases").select("crn").eq("crn", int(crn)).eq("periodo_id", periodo_sel).execute().data:
         problemas.append((f"El CRN {int(crn)} ya existe en el periodo {periodo_sel}.",
                           "Usa la página 'Editar Clases', o cambia el CRN."))
+    if not capacidad:
+        problemas.append(("Falta la capacidad requerida.", "Escribe cuántos alumnos necesita la clase."))
     if fi and ff and ff < fi:
         problemas.append(("La fecha de fin es anterior a la de inicio.",
                           "Corrige las fechas: la de fin debe ser igual o posterior a la de inicio."))
@@ -699,6 +710,14 @@ if st.button("➕ Crear clase", type="primary"):
         st.stop()
     elif malos_tipo:
         st.warning("Se guardará como excepción: " + "; ".join(q for q, _ in malos_tipo))
+
+    # Revisar que el salón tenga lugar para la capacidad requerida (sin excepciones)
+    malos_cap = problemas_capacidad(filas, capacidad, capacidad_por_salon)
+    if malos_cap:
+        st.error("👥 No se guardó: el salón no tiene la capacidad requerida:")
+        for que, como in malos_cap:
+            st.markdown(f"- **{que}** → {como}")
+        st.stop()
 
     # Revisar que el salón no esté ya ocupado a esa hora (choque real)
     choques = []
