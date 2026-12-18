@@ -202,12 +202,7 @@ universidad-clases/
 
 ### Proyecto Supabase
 
-**Correo asociado a Supabase:**
-uvmqueretarooculus@gmail.com
-Juriquilla_2026_XD
-
-**Contraseña de Supabase:**
-Arrow_011
+**Acceso:** la cuenta dueña del proyecto la administra Dirección de Educación Superior. Las contraseñas NO se escriben en este repositorio.
 
 - **URL:** https://supabase.com/dashboard/project/ndyndjmzdinerttxgedm
 - **Región:** us-west-2
