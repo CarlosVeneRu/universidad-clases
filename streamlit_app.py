@@ -174,6 +174,7 @@ agregar_esc = st.Page("paginas/agregar_escenario.py", title="Agregar Escenario",
 reservar = st.Page("paginas/reservar_escenario.py", title="Reservar Escenario", icon="📅")
 gestionar = st.Page("paginas/archivar_eliminar.py", title="Archivar / Eliminar", icon="🗑️")
 bitacora = st.Page("paginas/bitacora.py", title="Bitácora de cambios", icon="📋")
+respaldo = st.Page("paginas/respaldo_completo.py", title="Respaldo completo", icon="💾")
 admin_cuentas = st.Page("paginas/administrar_usuarios.py", title="Administrar cuentas", icon="👤")
 
 # ============================================
@@ -203,6 +204,7 @@ else:
             administracion.append(subir)  # Subir Excel: solo admin
             administracion.append(admin_cuentas)  # Administrar cuentas: solo admin
             administracion.append(bitacora)  # Bitácora de cambios: solo admin
+            administracion.append(respaldo)  # Respaldo completo: solo admin
         menu["Administración"] = administracion
 
     pg = st.navigation(menu)
